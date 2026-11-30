@@ -79,21 +79,23 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
                 }
             )
 
+            Spacer(modifier = Modifier.padding(20.dp))
+
             //UPDATED TO MOVE TO TEST SCREEN
             Button(onClick = {
                 if (viewModel.loginScreenState.equals("Login"))
                 {
                     viewModel.playerLogin(viewModel.username, viewModel.password)
+                    navHostController.navigate(NavigationRoutes.MAIN.name)
                     viewModel.username = ""
                     viewModel.password = ""
-                    navHostController.navigate(NavigationRoutes.TEST.name)
                 }
                 else
                 {
                     viewModel.playerRegister(viewModel.username, viewModel.password)
+                    navHostController.navigate(NavigationRoutes.MAIN.name)
                     viewModel.username = ""
                     viewModel.password = ""
-                    navHostController.navigate(NavigationRoutes.TEST.name)
                 }
                 })
             {

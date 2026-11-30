@@ -1,50 +1,80 @@
 package com.example.mtgstatapp.composables
 
-
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType.Companion.PrimaryEditable
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.mtgstatapp.R
+import com.example.mtgstatapp.viewmodel.ViewModel
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /*Intention is to have the home screen act as the player data screen.This way specific game data can be another screen
 * with more granularity. The home screen will only show the most recent commander, date of last game, wins, losses, winrate,
 * and possibly commander color breakdown if possible through Scryfall integration.*/
 @Composable
-fun HomeScreen(){
+fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
+    //Intialize current player's stats and match history (used for time and ensures other screens can just update)
+    LaunchedEffect(viewModel.currentPlayer)
+    {
+        if (viewModel.currentPlayer.playerId.isNotEmpty())
+        {
+            viewModel.playerStats()
+        }
+
+    }
     //Future goal -> Break all complex elements into own composable function and let main call handle layout
     Box(
         modifier = Modifier
-            .background(Color(0xFF1C4DA4))
+            .background(Color(0xFFFFFFFF))
             .fillMaxSize()
+            .then(modifier)
     )
     {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -52,106 +82,383 @@ fun HomeScreen(){
             Row(
                 modifier = Modifier.fillMaxWidth().height(250.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.test_image),
-                    contentDescription = "LAST PLAYED COMMANDER"
-                )
-                Canvas(
-                    modifier = Modifier.size(200.dp)
-                )
-                {
-                    inset(30F, { drawCircle(color = Color(0xFFFFFFFF)) })
-
-                }
+            )
+            {
+                CommanderImage(viewModel)
+                ColorFrequencyPieChart(viewModel)
             }
             Spacer(modifier = Modifier.size(0.dp, 100.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
+            )
+            {
+                if (viewModel.currentPlayerLastTimePlayed == null){
+                    Text("Loading...", fontWeight = FontWeight.W600)
+                }
+                else{
 
-                Canvas(
-                    modifier = Modifier.fillMaxWidth().height(200.dp)
-                )
+                    Text("Last Played:  ${viewModel.currentPlayerLastTimePlayed}",
+                    fontWeight = FontWeight.W600)
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            )
+            {
+                if (viewModel.currentPlayerWLRecord == null){
+                    Text("Loading...", fontWeight = FontWeight.W600)
+                }
+                else
                 {
-                    inset(
-                        30F,
-                        {
-                            drawRoundRect(
-                                color = Color(0xFFFFFFFF),
-                                size = Size(width = size.width, height = size.height / 3F)
-                            )
-                        })
-                    inset(
-                        30F,
-                        {
-                            drawRoundRect(
-                                color = Color(0xFFFFFFFF),
-                                size = Size(width = size.width, height = size.height / 3F),
-                                topLeft = Offset(0F, 250F)
-                            )
-                        })
-                    inset(
-                        30F,
-                        {
-                            drawRoundRect(
-                                color = Color(0xFFFFFFFF),
-                                size = Size(width = size.width, height = size.height / 3F),
-                                topLeft = Offset(0F, 500F)
-                            )
-                        })
+                    Text("Wins: ${viewModel.currentPlayerWLRecord.wins}",
+                    fontWeight = FontWeight.W600)
 
+                    Text("Games Played: ${viewModel.currentPlayerWLRecord.gamesPlayed}",
+                    fontWeight = FontWeight.W600)
+
+                    Text("Winrate: ${viewModel.currentPlayerWLRecord.winPercentage}",
+                    fontWeight = FontWeight.W600)
                 }
 
             }
 
         }
-        //Works adjust layout later
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            FloatingDrawer()
-        }
+        MatchFloatingDrawer(viewModel, modifier = Modifier.align(Alignment.BottomEnd))
+        MatchDialogWindowController(viewModel)
     }
 }
 //Composable for floating action drawer when player clicks the floating action add button
 @Composable
-fun FloatingDrawer(){
-    var expand by remember{mutableStateOf(false)}
-    FloatingActionButtonMenu(
-        expanded = expand,
-        button =
-            {
-                ToggleFloatingActionButton(
-                    checked = expand,
-                    onCheckedChange = {expand = !expand})
+fun MatchFloatingDrawer(viewModel: ViewModel, modifier: Modifier){
+        FloatingActionButtonMenu(
+            modifier = modifier,
+            expanded = viewModel.expandDrawer,
+            button =
                 {
-                    Icon(painter = painterResource(R.drawable.rounded_add_24), contentDescription = "add")
+                    ToggleFloatingActionButton(
+                        checked = viewModel.expandDrawer,
+                        onCheckedChange = { viewModel.expandDrawer = !viewModel.expandDrawer })
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.rounded_add_24),
+                            contentDescription = "Match Controls"
+                        )
+                    }
+                })
+        {
+            FloatingActionButtonMenuItem(
+                onClick = { viewModel.showDialog = true; viewModel.creatingMatch = true; viewModel.createMatch()},
+                text = { Text("Create New Match") },
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.rounded_note_add_24),
+                        contentDescription = "Create Match"
+                    )
                 }
-            })
-    {
-        FloatingActionButtonMenuItem(
-            onClick = {},
-            text = {Text("Create new game")},
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.rounded_note_add_24),
-                    contentDescription = "Add game") }
-        )
-        FloatingActionButtonMenuItem(
-            onClick = {},
-            text = {Text("Create a new playgroup")},
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.rounded_group_24),
-                    contentDescription = "Add playgroup") }
-        )
-        FloatingActionButtonMenuItem(
-            onClick = {},
-            text = {Text("Join a playgroup")},
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.rounded_group_24),
-                    contentDescription = "Join playgroup") }
-        )
+            )
+            FloatingActionButtonMenuItem(
+                onClick = { viewModel.showDialog = true; viewModel.joiningMatch = true },
+                text = { Text("Join Match") },
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.rounded_group_24),
+                        contentDescription = "Join Match"
+                    )
+                }
+            )
+            //Only show submit button if player created match
+            if (viewModel.currentPlayer.playerId == viewModel.serverMatch.createdByPlayerId) {
+                FloatingActionButtonMenuItem(
+                    onClick = { viewModel.showDialog = true; viewModel.submittingMatch = true },
+                    text = { Text("Submit Match") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.rounded_check_24),
+                            contentDescription = "Submit Match"
+                        )
+                    }
+                )
+            }
+        }
     }
+
+
+@Composable
+fun MatchDialogWindowController(viewModel: ViewModel){
+    if (viewModel.showDialog)
+    {
+        when{
+            viewModel.creatingMatch ->{ CreateMatchDialog(viewModel) }
+            viewModel.joiningMatch ->{JoinMatchDialog(viewModel)}
+            viewModel.submittingMatch->{SubmitMatchDialog(viewModel)}
+        }
+    }
+}
+
+
+@Composable
+fun CreateMatchDialog(viewModel: ViewModel){
+    //Eventually add copy/share permissions
+    Dialog(onDismissRequest = {viewModel.onDismiss()}){
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.6f),
+            shape = RoundedCornerShape(8.dp),
+            color = Color.White)
+        {
+            Column(modifier = Modifier.fillMaxSize()){
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton({viewModel.onDismiss()}) {
+                        Icon(painterResource(R.drawable.rounded_close_24),
+                            contentDescription = "Close Dialog")
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 36.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically)
+                {
+                    SelectionContainer {
+                        Box()
+                        {
+                            Text(
+                                text = "ROOM CODE ${viewModel.serverMatch.roomCode}",
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x3C939393))
+                                    .padding(12.dp),
+                                fontWeight = FontWeight.W900
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = {}) {
+                        Icon(painterResource(R.drawable.rounded_content_copy_24),
+                            contentDescription = "Copy Room Code")
+                    }
+                }
+                Spacer(modifier = Modifier.padding(16.dp))
+
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
+                {
+                    Text(text = "Share this code with everyone who played in this match.",
+                        fontWeight = FontWeight.W300)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun JoinMatchDialog(viewModel: ViewModel){
+    //Add text saying match joined, already in match, match unable to be joined, etc.
+    Dialog(onDismissRequest = {viewModel.onDismiss()}){
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.6f),
+            shape = RoundedCornerShape(8.dp),
+            color = Color.White)
+        {
+            Column(modifier = Modifier.fillMaxSize()){
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton({viewModel.onDismiss()}) {
+                        Icon(painterResource(R.drawable.rounded_close_24),
+                            contentDescription = "Close Dialog")
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 36.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically)
+                {
+                    OutlinedTextField(
+                        value = viewModel.roomCode,
+                        onValueChange = {viewModel.roomCode = it},
+                        label = {Text("Enter your room code")}
+                    )
+                }
+                Spacer(modifier = Modifier.padding(16.dp))
+
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
+                {
+                    Button(onClick = {viewModel.joinMatch(viewModel.roomCode)}) {
+                        Text("Join Match")
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable
+fun SubmitMatchDialog(viewModel: ViewModel){
+    Dialog(onDismissRequest = {viewModel.onDismiss()}){
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.6f),
+            shape = RoundedCornerShape(8.dp),
+            color = Color.White)
+        {
+            Column(modifier = Modifier.fillMaxSize()){
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton({viewModel.onDismiss()}) {
+                        Icon(painterResource(R.drawable.rounded_close_24),
+                            contentDescription = "Close Dialog")
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 36.dp),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally)
+                {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Text("Player", textDecoration = TextDecoration.Underline)
+                        Text("Commander", textDecoration = TextDecoration.Underline)
+                        Text("Winner", textDecoration = TextDecoration.Underline)
+                    }
+
+                    viewModel.serverMatch.participantsList.forEach { player->
+                        val playerID = player.player.playerId
+                        val winner = viewModel.winningPlayerID == playerID
+                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text("${player.player.username}")
+
+                            CommanderSelectDropdown(viewModel)
+
+                            Checkbox(
+                                checked = winner,
+                                onCheckedChange = {isChecked ->
+                                    viewModel.winningPlayerID = if (isChecked) playerID else ""
+                                }
+                            )
+                        }
+                    }
+
+                }
+                Spacer(modifier = Modifier.padding(16.dp))
+
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
+                {
+                    Button(onClick = {
+                        viewModel.submitMatch(viewModel.serverMatch.matchId, viewModel.winningPlayerID)
+                        viewModel.onDismiss()
+                    }){
+                        Text("Submit Match")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CommanderSelectDropdown(viewModel: ViewModel){
+
+
+    //Local instances so each player can have their own states and searches
+    var searchCommander by remember { mutableStateOf("") }
+    var expandDropdown by remember { mutableStateOf(false) }
+    val searchResults = viewModel.cardSearchReturn.collectAsState()
+    //Changes on keyed values
+    LaunchedEffect(searchCommander, expandDropdown) {
+        //Ignore other rows
+        if (!expandDropdown)
+            return@LaunchedEffect
+        //Ignore short requests
+        if (searchCommander.trim().length < 2)
+        {
+            viewModel.cardSearch("", false, 10)
+            return@LaunchedEffect
+        }
+        //Debounce keystrokes to allow for live feed effect
+        delay(100.milliseconds)
+        viewModel.cardSearch(searchCommander, true, 10)
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expandDropdown && searchResults.value.isNotEmpty(),
+        onExpandedChange = {expandDropdown = it}){
+        OutlinedTextField(
+            value = searchCommander,
+            onValueChange = {searchCommander = it},
+            modifier = Modifier
+                .menuAnchor(PrimaryEditable, enabled = true)
+                .fillMaxWidth())
+        ExposedDropdownMenu(
+            expanded = expandDropdown && searchResults.value.isNotEmpty(),
+            onDismissRequest = {expandDropdown = false}) {
+
+            searchResults.value.forEach { card ->
+                DropdownMenuItem(
+                    text = {Text(card.name)},
+                    onClick = {
+                        searchCommander = card.name
+                        expandDropdown = false
+                        viewModel.selectCommander(viewModel.serverMatch.matchId, card.scryfallId)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ColorFrequencyPieChart(viewModel: ViewModel){
+
+    val playedColor = viewModel.currentPlayerColorSplit.filter { it.gamesPlayed > 0 }
+    val totalPlayedColor = playedColor.sumOf{it.gamesPlayed}.toFloat()
+    if (totalPlayedColor <= 0)
+    {
+        Text("No color data found")
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Canvas(modifier = Modifier.size(160.dp)) {
+            var startAngle = -90f
+
+            playedColor.forEach { stat ->
+                val sweepAngle = (stat.gamesPlayed / totalPlayedColor) * 360f
+                drawArc(
+                    color = colorPicker(stat.colorCode),
+                    startAngle = startAngle,
+                    sweepAngle = sweepAngle,
+                    useCenter = false,
+                    size = Size(size.width, size.height),
+                    style = Stroke(width = 20.0f, cap = StrokeCap.Butt)
+                )
+                startAngle += sweepAngle
+            }
+        }
+    }
+
+}
+
+fun colorPicker(code: String): Color = when (code) {
+    "W" -> Color(0xFFF8E7B9)
+    "U" -> Color(0xFF0F7AD5)
+    "B" -> Color(0xFF242496)
+    "R" -> Color(0xFFB70D18)
+    "G" -> Color(0xFF00733E)
+    "C" -> Color(0xFF9E9E9E)
+    else -> Color.LightGray
+}
+
+@Composable
+fun CommanderImage(viewModel: ViewModel){
+
+    //Use Coil, (add dependencies and setup header for calls)
 }
