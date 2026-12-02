@@ -66,8 +66,8 @@ $env:COMMANDER_DB_PASSWORD = Read-Host 'Local MySQL password'
 ```
 
 With those variables set, the server exposes authentication, profile stats,
-and match-room RPCs on the same port as the greeting service. Registration
-immediately signs the player in.
+leaderboard, match rooms and history, and Scryfall card RPCs on the same port
+as the greeting service. Registration immediately signs the player in.
 Login creates a fresh session each time. Both return the player profile, a
 session token, and an expiration in Unix seconds. Sessions last 24 hours.
 Android should treat the token as an opaque string. The server port is

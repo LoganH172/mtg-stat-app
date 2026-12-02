@@ -6,6 +6,8 @@ plugins {
 
 }
 
+val commanderServerHost = providers.gradleProperty("commanderServerHost").orElse("10.0.2.2")
+
 android {
     namespace = "com.example.mtgstatapp"
     compileSdk = 37
@@ -14,6 +16,7 @@ android {
         applicationId = "com.example.mtgstatapp"
         minSdk = 24
         targetSdk = 37
+        buildConfigField("String", "COMMANDER_SERVER_HOST", "\"${commanderServerHost.get()}\"")
         versionCode = 1
         versionName = "1.0"
 
@@ -37,6 +40,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     compileSdkMinor = 0
 }

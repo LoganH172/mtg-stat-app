@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -47,7 +49,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.mtgstatapp.R
 import com.example.mtgstatapp.viewmodel.ViewModel
@@ -172,15 +173,14 @@ fun MatchFloatingDrawer(viewModel: ViewModel, modifier: Modifier){
                     )
                 }
             )
-            //Only show submit button if player created match
-            if (viewModel.currentPlayer.playerId == viewModel.serverMatch.createdByPlayerId) {
+            if (viewModel.serverMatch.matchId.isNotEmpty()) {
                 FloatingActionButtonMenuItem(
-                    onClick = { viewModel.showDialog = true; viewModel.submittingMatch = true },
-                    text = { Text("Submit Match") },
+                    onClick = { viewModel.showDialog = true; viewModel.showingMatchRoom = true },
+                    text = { Text("Match Room") },
                     icon = {
                         Icon(
                             painter = painterResource(R.drawable.rounded_check_24),
-                            contentDescription = "Submit Match"
+                            contentDescription = "Match Room"
                         )
                     }
                 )
@@ -196,7 +196,7 @@ fun MatchDialogWindowController(viewModel: ViewModel){
         when{
             viewModel.creatingMatch ->{ CreateMatchDialog(viewModel) }
             viewModel.joiningMatch ->{JoinMatchDialog(viewModel)}
-            viewModel.submittingMatch->{SubmitMatchDialog(viewModel)}
+            viewModel.showingMatchRoom->{MatchRoomDialog(viewModel)}
         }
     }
 }
@@ -251,8 +251,9 @@ fun CreateMatchDialog(viewModel: ViewModel){
 
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
-                    Text(text = "Share this code with everyone who played in this match.",
-                        fontWeight = FontWeight.W300)
+                    viewModel.matchError?.let { Text(it) }
+                        ?: Text(text = "Share this code with everyone who played in this match.",
+                            fontWeight = FontWeight.W300)
                 }
             }
         }
@@ -294,71 +295,99 @@ fun JoinMatchDialog(viewModel: ViewModel){
 
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
-                    Button(onClick = {viewModel.joinMatch(viewModel.roomCode)}) {
+                    Button(
+                        onClick = { viewModel.joinMatch(viewModel.roomCode) },
+                        enabled = viewModel.roomCode.isNotBlank() && !viewModel.isUpdatingMatch
+                    ) {
                         Text("Join Match")
                     }
                 }
+                viewModel.matchError?.let { Text(it, modifier = Modifier.padding(12.dp)) }
             }
         }
     }
 }
 @Composable
-fun SubmitMatchDialog(viewModel: ViewModel){
-    Dialog(onDismissRequest = {viewModel.onDismiss()}){
+fun MatchRoomDialog(viewModel: ViewModel) {
+    val match = viewModel.serverMatch
+    val playerId = viewModel.currentPlayer.playerId
+    val isHost = match.createdByPlayerId == playerId
+    val isComplete = match.hasResult()
+    val players = match.participantsList
+    val canSubmit = players.any { it.player.playerId == viewModel.winningPlayerID }
+        && players.all { it.hasCommander() }
+
+    LaunchedEffect(match.matchId) {
+        viewModel.getMatch(match.matchId)
+    }
+
+    Dialog(onDismissRequest = { viewModel.onDismiss() }) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.6f),
+                .fillMaxHeight(0.75f),
             shape = RoundedCornerShape(8.dp),
-            color = Color.White)
-        {
-            Column(modifier = Modifier.fillMaxSize()){
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    IconButton({viewModel.onDismiss()}) {
+            color = Color.White
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (isComplete) "Completed match" else "Room ${match.roomCode}")
+                    IconButton({ viewModel.onDismiss() }) {
                         Icon(painterResource(R.drawable.rounded_close_24),
                             contentDescription = "Close Dialog")
                     }
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 36.dp),
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                    horizontalAlignment = Alignment.CenterHorizontally)
-                {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Text("Player", textDecoration = TextDecoration.Underline)
-                        Text("Commander", textDecoration = TextDecoration.Underline)
-                        Text("Winner", textDecoration = TextDecoration.Underline)
-                    }
-
-                    viewModel.serverMatch.participantsList.forEach { player->
-                        val playerID = player.player.playerId
-                        val winner = viewModel.winningPlayerID == playerID
-                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("${player.player.username}")
-
-                            CommanderSelectDropdown(viewModel)
-
+                viewModel.matchError?.let { Text(it) }
+                if (!isComplete) {
+                    CommanderSelectDropdown(viewModel)
+                }
+                players.forEach { participant ->
+                    val participantId = participant.player.playerId
+                    val commander = participant.commander.name.ifEmpty { "Commander pending" }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(participant.player.username)
+                            Text(commander)
+                            if (isComplete && match.result.winnerPlayerId == participantId) {
+                                Text("Winner")
+                            }
+                        }
+                        if (isHost && !isComplete) {
                             Checkbox(
-                                checked = winner,
-                                onCheckedChange = {isChecked ->
-                                    viewModel.winningPlayerID = if (isChecked) playerID else ""
-                                }
+                                checked = viewModel.winningPlayerID == participantId,
+                                onCheckedChange = { checked ->
+                                    viewModel.winningPlayerID = if (checked) participantId else ""
+                                },
+                                enabled = !viewModel.isUpdatingMatch
                             )
                         }
                     }
-
                 }
-                Spacer(modifier = Modifier.padding(16.dp))
-
-                Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
-                {
-                    Button(onClick = {
-                        viewModel.submitMatch(viewModel.serverMatch.matchId, viewModel.winningPlayerID)
-                        viewModel.onDismiss()
-                    }){
-                        Text("Submit Match")
+                if (!isComplete) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { viewModel.getMatch(match.matchId) },
+                            enabled = !viewModel.isUpdatingMatch
+                        ) { Text("Refresh room") }
+                        if (isHost) {
+                            Button(
+                                onClick = { viewModel.submitMatch(match.matchId, viewModel.winningPlayerID) },
+                                enabled = canSubmit && !viewModel.isUpdatingMatch
+                            ) { Text("Submit match") }
+                        }
                     }
                 }
             }
@@ -370,7 +399,6 @@ fun SubmitMatchDialog(viewModel: ViewModel){
 fun CommanderSelectDropdown(viewModel: ViewModel){
 
 
-    //Local instances so each player can have their own states and searches
     var searchCommander by remember { mutableStateOf("") }
     var expandDropdown by remember { mutableStateOf(false) }
     val searchResults = viewModel.cardSearchReturn.collectAsState()
@@ -395,7 +423,12 @@ fun CommanderSelectDropdown(viewModel: ViewModel){
         onExpandedChange = {expandDropdown = it}){
         OutlinedTextField(
             value = searchCommander,
-            onValueChange = {searchCommander = it},
+            onValueChange = {
+                searchCommander = it
+                expandDropdown = true
+            },
+            enabled = !viewModel.isUpdatingMatch,
+            label = { Text("Search for your commander") },
             modifier = Modifier
                 .menuAnchor(PrimaryEditable, enabled = true)
                 .fillMaxWidth())
@@ -406,6 +439,7 @@ fun CommanderSelectDropdown(viewModel: ViewModel){
             searchResults.value.forEach { card ->
                 DropdownMenuItem(
                     text = {Text(card.name)},
+                    enabled = !viewModel.isUpdatingMatch,
                     onClick = {
                         searchCommander = card.name
                         expandDropdown = false
