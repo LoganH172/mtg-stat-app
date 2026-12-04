@@ -11,6 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.mtgstatapp.composables.LoginScreen
 import com.example.mtgstatapp.composables.MainContentScreen
+import com.example.mtgstatapp.composables.navigation.NavigationRoutes
 import com.example.mtgstatapp.composables.tests.SCRYFALL_TEST_SCREEN
 import com.example.mtgstatapp.composables.tests.TEST_SCREEN
 import com.example.mtgstatapp.ui.theme.MtgstatappTheme

@@ -1,4 +1,4 @@
-package com.example.mtgstatapp
+package com.example.mtgstatapp.composables.navigation
 
 enum class NavigationRoutes{
     LOGIN,

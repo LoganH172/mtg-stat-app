@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,8 +44,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -52,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import com.example.mtgstatapp.R
 import com.example.mtgstatapp.viewmodel.ViewModel
 import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import edu.csci4420.commander.proto.card
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -61,7 +68,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
     //Intialize current player's stats and match history (used for time and ensures other screens can just update)
-    LaunchedEffect(viewModel.currentPlayer)
+    LaunchedEffect(viewModel.currentPlayer.playerId, viewModel.currentPlayerMatchHistory)
     {
         if (viewModel.currentPlayer.playerId.isNotEmpty())
         {
@@ -231,7 +238,7 @@ fun CreateMatchDialog(viewModel: ViewModel){
                         Box()
                         {
                             Text(
-                                text = "ROOM CODE ${viewModel.serverMatch.roomCode}",
+                                text = "${viewModel.serverMatch.roomCode}",
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .clip(RoundedCornerShape(8.dp))
@@ -248,6 +255,7 @@ fun CreateMatchDialog(viewModel: ViewModel){
                     }
                 }
                 Spacer(modifier = Modifier.padding(16.dp))
+                CommanderSelectDropdown(viewModel)
 
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
@@ -285,16 +293,16 @@ fun JoinMatchDialog(viewModel: ViewModel){
                     verticalAlignment = Alignment.CenterVertically)
                 {
                     OutlinedTextField(
-                        value = viewModel.roomCode,
-                        onValueChange = {viewModel.roomCode = it},
+                        value = viewModel.roomCodeTextField,
+                        onValueChange = {viewModel.roomCodeTextField = it},
                         label = {Text("Enter your room code")}
                     )
                 }
                 Spacer(modifier = Modifier.padding(16.dp))
-
+                CommanderSelectDropdown(viewModel)
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
-                    Button(onClick = {viewModel.joinMatch(viewModel.roomCode)}) {
+                    Button(onClick = {viewModel.joinMatch(viewModel.roomCodeTextField)}) {
                         Text("Join Match")
                     }
                 }
@@ -337,9 +345,7 @@ fun SubmitMatchDialog(viewModel: ViewModel){
                         val winner = viewModel.winningPlayerID == playerID
                         Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                             Text("${player.player.username}")
-
-                            CommanderSelectDropdown(viewModel)
-
+                            Text("${player.commander.name}")
                             Checkbox(
                                 checked = winner,
                                 onCheckedChange = {isChecked ->
@@ -438,7 +444,7 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
                     sweepAngle = sweepAngle,
                     useCenter = false,
                     size = Size(size.width, size.height),
-                    style = Stroke(width = 20.0f, cap = StrokeCap.Butt)
+                    style = Stroke(width = 60.0f, cap = StrokeCap.Butt)
                 )
                 startAngle += sweepAngle
             }
@@ -449,8 +455,8 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
 
 fun colorPicker(code: String): Color = when (code) {
     "W" -> Color(0xFFF8E7B9)
-    "U" -> Color(0xFF0F7AD5)
-    "B" -> Color(0xFF242496)
+    "U" -> Color(0xFF2E539A)
+    "B" -> Color(0xFF2D105B)
     "R" -> Color(0xFFB70D18)
     "G" -> Color(0xFF00733E)
     "C" -> Color(0xFF9E9E9E)
@@ -458,7 +464,31 @@ fun colorPicker(code: String): Color = when (code) {
 }
 
 @Composable
-fun CommanderImage(viewModel: ViewModel){
-
-    //Use Coil, (add dependencies and setup header for calls)
+fun CommanderImage(viewModel: ViewModel) {
+    val imageURL = viewModel.imageFromScryfall(viewModel.currentPlayerLatestCommander)
+    val context = LocalContext.current
+    if (imageURL.isBlank()) {
+        Text("No commander data")
+    } else {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(imageURL)
+                .build(),
+            imageLoader = viewModel.imageLoader,
+            contentDescription = viewModel.currentPlayerLatestCommander.name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .aspectRatio(488f / 680f)
+                .clip(RoundedCornerShape(12.dp))
+        )
+    }
 }
+
+//TODO(
+// CREATE PAGER FOR COMMANDER IMAGE AND COLOR SPLIT
+// ENSURE EVERYTHING IS RECOMPOSING WHEN UPDATED
+// SELECTCOMMANDER BUG
+// LOSINGCARD BUG
+// OTHER UI ADJUSTMENTS
+// CARD UI FOR GAME DATA
+// MY COMMANDER SCREEN)

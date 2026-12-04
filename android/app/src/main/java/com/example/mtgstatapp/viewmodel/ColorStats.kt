@@ -1,4 +1,4 @@
-package com.example.mtgstatapp
+package com.example.mtgstatapp.viewmodel
 
 data class ColorStats(
     val colorCode: String,

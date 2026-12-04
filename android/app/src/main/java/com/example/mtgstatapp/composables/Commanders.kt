@@ -12,25 +12,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
+import com.example.mtgstatapp.viewmodel.ViewModel
 
 /*Currently placeholder text, but will show game data sourced from database in LazyList with Card composables
 * for each game. Data to include would be players, their associated commanders and who won. Playgroups should be
 * implemented to allow for filtering by playgroup.*/
 @Composable
-fun MyCommanderScreen(){
+fun MyCommanderScreen(viewModel : ViewModel){
     Column(
         modifier = Modifier
             .background(Color(0xFF1C4DA4))
             .fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "Commanders",
-            fontSize = 40.sp,
-            color = Color(0xFFFFFFFF)
-        )
+
+        }
+
     }
-}
+
 
 //Commander card, similar to game card but takes in commander data and shows per commander basis
 @Preview
