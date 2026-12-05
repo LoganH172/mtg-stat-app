@@ -1,6 +1,7 @@
 package com.example.mtgstatapp.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -11,21 +12,31 @@ import androidx.lifecycle.viewModelScope
 import com.example.mtgstatapp.BuildConfig
 import com.example.mtgstatapp.client.ClientService
 import com.example.mtgstatapp.client.ScryfallHeader
+import com.example.mtgstatapp.local.CardSnapshot
+import com.example.mtgstatapp.local.HistorySnapshot
 import com.example.mtgstatapp.local.LocalCache
+import com.example.mtgstatapp.local.PendingResult
+import com.example.mtgstatapp.local.ProfileSnapshot
+import com.example.mtgstatapp.local.buildResultSubmission
 import com.example.mtgstatapp.local.toEntity
+import com.example.mtgstatapp.local.toProto
 import edu.csci4420.commander.proto.Card
 import edu.csci4420.commander.proto.CardFinish
 import edu.csci4420.commander.proto.CardPrice
 import edu.csci4420.commander.proto.ColorIdentity
 import edu.csci4420.commander.proto.ColorIdentityRecord
+import edu.csci4420.commander.proto.GetProfileStatsReply
 import edu.csci4420.commander.proto.LeaderboardEntry
-import edu.csci4420.commander.proto.ManaColor
+import edu.csci4420.commander.proto.ListLeaderboardReply
 import edu.csci4420.commander.proto.Match
 import edu.csci4420.commander.proto.PlayerProfile
+import edu.csci4420.commander.proto.SubmitMatchResultRequest
 import edu.csci4420.commander.proto.WinLossRecord
 import edu.csci4420.commander.proto.cardOrNull
 import edu.csci4420.commander.proto.mostPlayedColorIdentityOrNull
+import io.grpc.Status
 import io.grpc.StatusException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +54,9 @@ import kotlin.time.toJavaInstant
 
 class ViewModel(application: Application): AndroidViewModel(application) {
     /*CLIENT INSTANCE*/
-    private val client = ClientService(application, BuildConfig.COMMANDER_SERVER_HOST, 50051)
+    private val client = ClientService(
+        application, BuildConfig.COMMANDER_SERVER_HOST, 50051, BuildConfig.COMMANDER_SERVER_TLS
+    )
 
     /*COIL3 CLIENT INSTANCE */
     private val coil = ScryfallHeader(application)
@@ -53,6 +66,20 @@ class ViewModel(application: Application): AndroidViewModel(application) {
 
     /*LOCAL CACHE INSTANCE*/
     private val cache = LocalCache.getInstance(application).cacheDAO()
+
+    private val localProfile = application.getSharedPreferences("local_profile", Context.MODE_PRIVATE)
+    var hasSavedProfile by mutableStateOf(localProfile.contains("player_id"))
+        private set
+    var offlineProfile by mutableStateOf(false)
+        private set
+    var pendingResults by mutableStateOf<List<PendingResult>>(emptyList())
+        private set
+    var syncMessage by mutableStateOf<String?>(null)
+        private set
+    var profileStatsError by mutableStateOf<String?>(null)
+        private set
+    private var syncJob: Job? = null
+    private var statsJob: Job? = null
 
     /*LOCAL DATA STORAGE*/
     var username by mutableStateOf("")
@@ -64,10 +91,17 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     //Breaks the GetProfileStatsReply into its parts for easier parsing
     var currentPlayerWLRecord by mutableStateOf(WinLossRecord.getDefaultInstance())
     var currentPlayerColorIdentityRecord by mutableStateOf<List<ColorIdentityRecord>>(emptyList())
-    var currentPlayerColorSplit by mutableStateOf<List<ColorStats>>(emptyList())
     var currentPlayerMostPlayerColorIdentity: ColorIdentity? by mutableStateOf(ColorIdentity.getDefaultInstance())
     //Each page of the leaderboard is comprised of a list of leaderboard entries
     var leaderboardPage by mutableStateOf<List<LeaderboardEntry>>(emptyList())
+        private set
+    var isLoadingLeaderboard by mutableStateOf(false)
+        private set
+    var leaderboardError by mutableStateOf<String?>(null)
+        private set
+    private var leaderboardJob: Job? = null
+    private var nextLeaderboardToken by mutableStateOf("")
+    val hasMoreLeaderboard: Boolean get() = nextLeaderboardToken.isNotEmpty()
     //Saves the response from client as list of matches for the player
     var currentPlayerMatchHistory by mutableStateOf<List<Match>>(emptyList())
         private set
@@ -98,7 +132,10 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     var currentPlayerLatestCommander by mutableStateOf(Card.getDefaultInstance())
     var currentPlayerLastTimePlayed : String? by mutableStateOf(null)
     var currentPlayerCommanderList : List<Card> by mutableStateOf(emptyList())
-    var commanderPriceList : List<CardPrice> by mutableStateOf(emptyList())
+    var commanderPriceList by mutableStateOf<List<CardPrice>>(emptyList())
+        private set
+    var isLoadingCommanderPrices by mutableStateOf(false)
+        private set
 
 
 
@@ -161,16 +198,18 @@ class ViewModel(application: Application): AndroidViewModel(application) {
                 }
 
                 setActivePlayer(reply.player)
+                offlineProfile = false
                 username = ""
                 password = ""
-                Log.d("CommanderGRPC", if (isRegistering) "User registered" else "User logged in")
-                onAuthenticated()
-                try {
+                cacheSafely {
                     cache.cachePlayerInformation(reply.player.toEntity())
-                    cache.cachePlayerSession(reply.toEntity())
-                } catch (e: SQLiteException) {
-                    Log.w("CommanderGRPC", "Could not cache the player profile", e)
+                    cache.ensureSnapshot(ProfileSnapshot(reply.player.playerId))
+                    restoreCachedData(reply.player.playerId)
+                    localProfile.edit().putString("player_id", reply.player.playerId).apply()
+                    hasSavedProfile = true
                 }
+                onAuthenticated()
+                syncPendingResults()
             } catch (e: StatusException) {
                 val message = if (isRegistering) "Registration failed" else "Login failed"
                 authError = e.status.description ?: "$message. Please try again."
@@ -181,37 +220,120 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         }
     }
 
-    /*playerStats calls the stats stub, and breaks the response into multiple parts for easy manipulation*/
-    fun playerStats()
-    {
+    fun openSavedProfile(onOpened: () -> Unit) {
+        if (isAuthenticating) return
+        val playerId = localProfile.getString("player_id", null) ?: return
+        isAuthenticating = true
+        authError = null
         viewModelScope.launch {
-         try {
-             val currentPlayerStats = client.getProfileStats()
-             if (currentPlayerStats.player.playerId != currentPlayer.playerId) return@launch
-             currentPlayerWLRecord = currentPlayerStats.overall
-             currentPlayerColorIdentityRecord = currentPlayerStats.recordsByColorIdentityList
-             currentPlayerMostPlayerColorIdentity = currentPlayerStats.mostPlayedColorIdentityOrNull
-             //Breaks color identity record into color split for UI
-             playerColorSplit(currentPlayerColorIdentityRecord, currentPlayerWLRecord.gamesPlayed)
-             refreshMatchHistory()
-             Log.d("CommanderGRPC", "Player stats gathered and stored")
-         }
-         catch (e: StatusException){
-             Log.e("CommanderGRPC", "Getting player stats failed: ${e.status}", e)
-         }
+            try {
+                val player = cache.getPlayer(playerId)
+                if (player == null) {
+                    authError = "No saved profile is available on this device."
+                    return@launch
+                }
+                client.logout()
+                setActivePlayer(player.toProto())
+                offlineProfile = true
+                password = ""
+                restoreCachedData(playerId)
+                onOpened()
+            } catch (e: SQLiteException) {
+                authError = "Could not open the saved profile."
+                Log.w("CommanderGRPC", "Could not read offline profile", e)
+            } finally {
+                isAuthenticating = false
+            }
         }
     }
 
-    //Currently unused, but generates a leaserboard for best performing player, and can be expanded into other stats
-    fun leaderboard(pageLimit : Int, pageInfo : String){
-        viewModelScope.launch {
+    private suspend fun restoreCachedData(playerId: String) {
+        val snapshot = cache.getSnapshot(playerId)
+        snapshot?.stats?.let { applyProfileStats(GetProfileStatsReply.parseFrom(it)) }
+        snapshot?.activeRoom?.let { serverMatch = Match.parseFrom(it) }
+        snapshot?.leaderboard?.let { leaderboardPage = ListLeaderboardReply.parseFrom(it).entriesList }
+        applyHistory(cache.getHistory(playerId).map { Match.parseFrom(it.match) }, playerId)
+        pendingResults = cache.pendingResults(playerId)
+    }
+
+    private suspend fun cacheSafely(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: SQLiteException) {
+            Log.w("CommanderGRPC", "Could not update local cache", e)
+        }
+    }
+
+    fun playerStats() {
+        val playerId = currentPlayer.playerId
+        if (playerId.isBlank() || offlineProfile) return
+        statsJob?.cancel()
+        statsJob = viewModelScope.launch {
             try {
-                leaderboardPage = client.leaderboardList(pageLimit, pageInfo).entriesList
+                val stats = client.getProfileStats()
+                if (!isActive || currentPlayer.playerId != stats.player.playerId) return@launch
+                applyProfileStats(stats)
+                profileStatsError = null
+                cacheSafely { cache.saveStats(playerId, stats.toByteArray()) }
+            } catch (e: StatusException) {
+                profileStatsError = "Stats could not refresh. Showing last saved values."
+                Log.w("CommanderGRPC", "Could not refresh player stats: ${e.status.code}")
             }
-            catch (e: StatusException)
-            {
-                Log.e("CommanderGRPC", "Retrieving leaderboard failed: ${e.status}", e)
+        }
+        refreshMatchHistory()
+    }
+
+    private fun applyProfileStats(stats: GetProfileStatsReply) {
+        currentPlayerWLRecord = stats.overall
+        currentPlayerColorIdentityRecord = stats.recordsByColorIdentityList
+        currentPlayerMostPlayerColorIdentity = stats.mostPlayedColorIdentityOrNull
+    }
+
+    fun refreshLeaderboard() = loadLeaderboard("")
+
+    fun loadMoreLeaderboard() {
+        if (hasMoreLeaderboard && !isLoadingLeaderboard) loadLeaderboard(nextLeaderboardToken)
+    }
+
+    private fun loadLeaderboard(pageToken: String) {
+        val playerId = currentPlayer.playerId
+        if (playerId.isEmpty() || offlineProfile) return
+        leaderboardJob?.cancel()
+        isLoadingLeaderboard = true
+        leaderboardError = null
+        leaderboardJob = viewModelScope.launch {
+            try {
+                val reply = client.leaderboardList(20, pageToken)
+                if (!isActive || currentPlayer.playerId != playerId) return@launch
+                leaderboardPage = if (pageToken.isEmpty()) reply.entriesList else
+                    (leaderboardPage + reply.entriesList).distinctBy { it.player.playerId }
+                nextLeaderboardToken = reply.nextPageToken
+                val snapshot = ListLeaderboardReply.newBuilder().addAllEntries(leaderboardPage).build()
+                cacheSafely { cache.saveLeaderboard(playerId, snapshot.toByteArray()) }
+            } catch (e: StatusException) {
+                leaderboardError = "Leaderboard could not refresh. Showing saved standings, if available."
+            } finally {
+                if (isActive) isLoadingLeaderboard = false
             }
+        }
+    }
+
+    fun searchCards(query: String, commandersOnly: Boolean) = client.cardSearch(query, commandersOnly, 10)
+
+    suspend fun findCardName(printingId: String): String? = getCardDetails(printingId)?.name
+
+    private suspend fun getCardDetails(printingId: String): Card? {
+        if (printingId.isBlank()) return null
+        var saved: Card? = null
+        cacheSafely { saved = cache.getCard(printingId)?.let { Card.parseFrom(it.card) } }
+        saved?.let { return it }
+        if (offlineProfile) return null
+        return try {
+            client.cardGet(printingId).cardOrNull?.also { card ->
+                cacheSafely { cache.saveCard(CardSnapshot(printingId, card.toByteArray())) }
+            }
+        } catch (e: StatusException) {
+            null
         }
     }
 
@@ -238,6 +360,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     }
 
     fun getMatch(matchID: String) {
+        if (offlineProfile || matchID.isBlank()) return
         updateMatch("Could not refresh the match") { client.matchGet(matchID) }
     }
 
@@ -245,19 +368,108 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         updateMatch("Could not select a commander") { client.matchCommanderSelect(matchID, commanderID) }
     }
 
-    fun submitMatch(matchID: String, winningPlayerID: String) {
-        updateMatch("Could not submit the match") { client.matchSubmit(matchID, winningPlayerID, emptyList()) }
+    fun submitMatch(matchID: String, winningPlayerID: String, cards: Map<String, String> = emptyMap()) {
+        val playerId = currentPlayer.playerId
+        if (isUpdatingMatch || serverMatch.matchId != matchID) return
+        val request = buildResultSubmission(serverMatch, playerId, winningPlayerID, cards) ?: return
+        isUpdatingMatch = true
+        matchError = null
+        viewModelScope.launch {
+            try {
+                cache.enqueueResult(
+                    PendingResult(playerId, matchID, System.currentTimeMillis(), request.toByteArray())
+                )
+                if (currentPlayer.playerId != playerId) return@launch
+                pendingResults = cache.pendingResults(playerId)
+                syncMessage = if (offlineProfile) "Result saved on this device. Sign in to sync." else null
+                syncPendingResults()
+            } catch (e: SQLiteException) {
+                matchError = "Could not save the result on this device."
+                Log.w("CommanderGRPC", "Could not queue match result", e)
+            } finally {
+                isUpdatingMatch = false
+            }
+        }
     }
 
+    fun syncPendingResults() {
+        if (syncJob?.isActive == true || offlineProfile || client.sessionToken.isNullOrBlank()) return
+        val playerId = currentPlayer.playerId
+        syncJob = viewModelScope.launch {
+            try {
+                while (isActive && currentPlayer.playerId == playerId && !client.sessionToken.isNullOrBlank()) {
+                    val ready = cache.pendingResults(playerId).filter { it.error == null }
+                    if (ready.isEmpty()) return@launch
+                    for (pending in ready) {
+                        try {
+                            val result = client.matchSubmit(SubmitMatchResultRequest.parseFrom(pending.request))
+                            if (!isActive || currentPlayer.playerId != playerId) return@launch
+                            if (serverMatch.matchId == result.matchId) {
+                                serverMatch = result
+                                cache.saveRoom(playerId, result.toByteArray())
+                            }
+                            cache.saveHistory(listOf(result.toHistorySnapshot(playerId)))
+                            val savedHistory = cache.getHistory(playerId).map { Match.parseFrom(it.match) }
+                            if (!isActive || currentPlayer.playerId != playerId) return@launch
+                            applyHistory(savedHistory, playerId)
+                            cache.removeResult(playerId, pending.matchId)
+                            pendingResults = cache.pendingResults(playerId)
+                            syncMessage = null
+                            playerStats()
+                        } catch (e: StatusException) {
+                            when (e.status.code) {
+                                Status.Code.UNAUTHENTICATED -> {
+                                    syncMessage = "Session expired. Sign in again to sync your saved result."
+                                    client.logout()
+                                    return@launch
+                                }
+                                Status.Code.INVALID_ARGUMENT, Status.Code.PERMISSION_DENIED, Status.Code.NOT_FOUND,
+                                Status.Code.FAILED_PRECONDITION, Status.Code.ALREADY_EXISTS -> {
+                                    val error = e.status.description ?: "The server rejected the saved result."
+                                    cache.setResultError(playerId, pending.matchId, error)
+                                    pendingResults = cache.pendingResults(playerId)
+                                }
+                                else -> syncMessage = "Result saved on this device. Retrying when the server is reachable."
+                            }
+                        }
+                    }
+                    if (pendingResults.none { it.error == null }) return@launch
+                    delay(8000)
+                }
+            } catch (e: SQLiteException) {
+                syncMessage = "Could not read or update saved results. Use Sync results to retry."
+                Log.w("CommanderGRPC", "Result sync failed", e)
+            }
+        }
+    }
+
+    fun discardRejectedResult(matchId: String) {
+        val playerId = currentPlayer.playerId
+        if (pendingResults.none { it.matchId == matchId && it.error != null }) return
+        viewModelScope.launch {
+            cacheSafely {
+                cache.removeResult(playerId, matchId)
+                if (currentPlayer.playerId == playerId) pendingResults = cache.pendingResults(playerId)
+            }
+        }
+    }
+
+    private fun Match.toHistorySnapshot(playerId: String) =
+        HistorySnapshot(playerId, matchId, result.recordedAtUnixSeconds, toByteArray())
+
     private fun updateMatch(errorMessage: String, request: suspend () -> Match) {
-        if (isUpdatingMatch) return
+        if (isUpdatingMatch || offlineProfile) return
+        val playerId = currentPlayer.playerId
         isUpdatingMatch = true
         matchError = null
         viewModelScope.launch {
             try {
                 val previous = serverMatch
                 val match = request()
+                if (!isActive || currentPlayer.playerId != playerId) return@launch
+                if (serverMatch.matchId == match.matchId && serverMatch.hasResult() && !match.hasResult()) return@launch
                 serverMatch = match
+                cacheSafely { cache.saveRoom(playerId, match.toByteArray()) }
                 if (match.hasResult() && (match.matchId != previous.matchId || !previous.hasResult())) {
                     playerStats()
                 }
@@ -282,7 +494,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
 
     private fun loadMatchHistory(pageToken: String) {
         val playerId = currentPlayer.playerId
-        if (playerId.isEmpty()) return
+        if (playerId.isEmpty() || offlineProfile) return
         matchHistoryJob?.cancel()
         isLoadingMatchHistory = true
         matchHistoryError = null
@@ -290,22 +502,25 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             try {
                 val reply = client.matchHistory(0, pageToken)
                 if (!isActive || currentPlayer.playerId != playerId) return@launch
-                currentPlayerMatchHistory = if (pageToken.isEmpty()) {
-                    reply.matchesList
-                } else {
-                    (currentPlayerMatchHistory + reply.matchesList).distinctBy { it.matchId }
-                }
+                val merged = (reply.matchesList + currentPlayerMatchHistory)
+                    .distinctBy { it.matchId }
+                    .sortedWith(compareByDescending<Match> { it.result.recordedAtUnixSeconds }.thenByDescending { it.matchId })
+                applyHistory(merged, playerId)
                 nextMatchHistoryToken = reply.nextPageToken
-                currentPlayerLastTimePlayed = currentPlayerMatchHistory.firstOrNull()?.let(::formatMatchTime)
-                    ?: "No matches found"
-                updateHistoryCommanders(playerId)
+                cacheSafely { cache.saveHistory(reply.matchesList.map { it.toHistorySnapshot(playerId) }) }
             } catch (e: StatusException) {
-                if (isActive) matchHistoryError = "Could not load match history"
+                if (isActive) matchHistoryError = "History could not refresh. Showing saved matches, if available."
                 Log.e("CommanderGRPC", "Retrieving match history failed: ${e.status}", e)
             } finally {
                 if (isActive) isLoadingMatchHistory = false
             }
         }
+    }
+
+    private fun applyHistory(matches: List<Match>, playerId: String) {
+        currentPlayerMatchHistory = matches
+        currentPlayerLastTimePlayed = matches.firstOrNull()?.let(::formatMatchTime) ?: "No matches yet"
+        updateHistoryCommanders(playerId)
     }
 
     fun cardSearch(query: String, isCommander : Boolean, limit : Int = 10){
@@ -332,11 +547,30 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     //Passes client logout to viewModel for ease of use.
     fun logout(){
         client.logout()
+        localProfile.edit().remove("player_id").apply()
+        hasSavedProfile = false
+        offlineProfile = false
         setActivePlayer(PlayerProfile.getDefaultInstance())
     }
 
     private fun setActivePlayer(player: PlayerProfile) {
         if (currentPlayer.playerId != player.playerId) {
+            syncJob?.cancel()
+            statsJob?.cancel()
+            leaderboardJob?.cancel()
+            leaderboardPage = emptyList()
+            nextLeaderboardToken = ""
+            leaderboardError = null
+            isLoadingLeaderboard = false
+            profileStatsError = null
+            pendingResults = emptyList()
+            syncMessage = null
+            serverMatch = Match.getDefaultInstance()
+            storedRequestID = ""
+            currentPlayerWLRecord = WinLossRecord.getDefaultInstance()
+            currentPlayerColorIdentityRecord = emptyList()
+            currentPlayerMostPlayerColorIdentity = null
+            onDismiss()
             matchHistoryJob?.cancel()
             commanderDetailsJob?.cancel()
             commanderPriceJob?.cancel()
@@ -363,65 +597,6 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         showingMatchRoom = false
     }
 
-    //Helper function used to take color identity record information into more usable color split information
-    fun playerColorSplit(colorIdentityRecord: List<ColorIdentityRecord>, totalGames : Long)
-    {
-        //Look-up map that intializes colors to 0 games, will update with loops
-        val gamesByColor = mutableMapOf(
-            "W" to 0L, "U" to 0L, "B" to 0L, "R" to 0L, "G" to 0L, "C" to 0L
-        )
-
-        //Mapping loop
-        colorIdentityRecord.forEach { colorIDRecord->
-            val games = colorIDRecord.record.gamesPlayed
-            val colors = colorIDRecord.colorIdentity.colorsList
-
-            //Since colorless leaves list empty, map to C
-            if (colors.isEmpty()) {
-                gamesByColor["C"] = (gamesByColor["C"] ?: 0L) + games
-            }
-            //Otherwise map each ManaColor to the associated key, for each color present in the color identity
-            else {
-                colors.forEach { manaColor ->
-                    val key = when (manaColor) {
-                        ManaColor.MANA_COLOR_WHITE -> "W"
-                        ManaColor.MANA_COLOR_BLUE -> "U"
-                        ManaColor.MANA_COLOR_BLACK -> "B"
-                        ManaColor.MANA_COLOR_RED -> "R"
-                        ManaColor.MANA_COLOR_GREEN -> "G"
-                        else -> null
-                    }
-                    //As long as the key is found, map to associated key and increase the game amounts
-                    if (key != null) {
-                        gamesByColor[key] = (gamesByColor[key] ?: 0L) + games
-                    }
-                }
-            }
-        }
-        //Visual display order and mapping key to full normalized color name
-        val displayOrder = listOf(
-            "W" to "White",
-            "U" to "Blue",
-            "B" to "Black",
-            "R" to "Red",
-            "G" to "Green",
-            "C" to "Colorless"
-        )
-
-        //Map each code, name  pair to a ColorStats object and use math to get the split of how
-        // often that color appears across games and identities
-        currentPlayerColorSplit = displayOrder.map { (code, name) ->
-            val totalGamesForColor = gamesByColor[code] ?: 0L
-            val colorPercentage = if (totalGames > 0L) (totalGamesForColor.toFloat() / totalGames.toFloat()) * 100f else 0f
-            ColorStats(
-                colorCode = code,
-                colorName = name,
-                gamesPlayed = totalGamesForColor,
-                colorSplit = colorPercentage
-            )
-        }
-    }
-
     private fun updateHistoryCommanders(playerId: String) {
         commanderDetailsJob?.cancel()
         val cachedDetails = currentPlayerCommanderList
@@ -442,17 +617,13 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             for (commander in commanders) {
                 val printingId = commander.scryfallId
                 if (printingId in cachedDetails) continue
-                try {
-                    val details = client.cardGet(printingId).cardOrNull ?: continue
-                    if (!isActive || currentPlayer.playerId != playerId) return@launch
-                    currentPlayerCommanderList = currentPlayerCommanderList.map {
-                        if (it.scryfallId == printingId) details else it
-                    }
-                    if (currentPlayerLatestCommander.scryfallId == printingId) {
-                        currentPlayerLatestCommander = details
-                    }
-                } catch (e: StatusException) {
-                    Log.e("CommanderGRPC", "Could not load commander details: ${e.status}", e)
+                val details = getCardDetails(printingId) ?: continue
+                if (!isActive || currentPlayer.playerId != playerId) return@launch
+                currentPlayerCommanderList = currentPlayerCommanderList.map {
+                    if (it.scryfallId == printingId) details else it
+                }
+                if (currentPlayerLatestCommander.scryfallId == printingId) {
+                    currentPlayerLatestCommander = details
                 }
             }
         }
@@ -496,22 +667,28 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     fun commanderPricing(commander: Card) {
         commanderPriceJob?.cancel()
         commanderPriceList = emptyList()
+        isLoadingCommanderPrices = false
+        if (offlineProfile) return
+        isLoadingCommanderPrices = true
         commanderPriceJob = viewModelScope.launch {
             try {
-                val prices = commander.availableFinishesList
+                commanderPriceList = commander.availableFinishesList
                     .filter { it != CardFinish.CARD_FINISH_UNSPECIFIED && it != CardFinish.UNRECOGNIZED }
                     .mapNotNull { finish ->
-                        val reply = client.cardGet(commander.scryfallId, finish)
-                        if (reply.hasPrice()) reply.price else null
+                        try {
+                            val reply = client.cardGet(commander.scryfallId, finish)
+                            if (reply.hasPrice()) reply.price else null
+                        } catch (e: StatusException) {
+                            null
+                        }
                     }
-                if (isActive && currentPlayerLatestCommander.scryfallId == commander.scryfallId) {
-                    commanderPriceList = prices
-                }
-            } catch (e: StatusException) {
-                Log.e("CommanderGRPC", "Failed to fetch commander pricing: ${e.status}", e)
+            } finally {
+                if (isActive) isLoadingCommanderPrices = false
             }
         }
     }
+
+    fun formatPriceTime(seconds: Long): String = seconds.timeFormatter(FormatStyle.MEDIUM, FormatStyle.SHORT)
 
     fun formatMatchTime(match: Match): String = match.result.recordedAtUnixSeconds.timeFormatter()
 
@@ -547,10 +724,6 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             CardFinish.CARD_FINISH_ETCHED -> return "Etched Foil"
             CardFinish.UNRECOGNIZED -> return "Card finish not found"
         }
-    }
-
-    suspend fun cleanCache(){
-        cache.purgeExpiredSessions()
     }
 
     override fun onCleared() {

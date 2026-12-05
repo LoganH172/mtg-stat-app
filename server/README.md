@@ -151,3 +151,16 @@ Get-Content -Raw .\sql\002-match-results.sql |
 
 A passing Java client proves the server works; the milestone's Android-to-server
 demo still requires Logan's client to display the response.
+
+## Run the MySQL match integration test
+
+Initialize a disposable MySQL 8.4 database with the three scripts in the [project setup guide](../README.md). In the server directory, set the test database connection and run the test. A connection to Scryfall is required. The test inserts two accounts and records a match.
+
+```powershell
+$env:COMMANDER_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:3307/commander?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
+$env:COMMANDER_TEST_DB_USER = 'server'
+$env:COMMANDER_TEST_DB_PASSWORD = Read-Host 'Local MySQL password'
+.\gradlew.bat test --tests '*MatchCompletionIntegrationTest' --rerun-tasks
+```
+
+The test checks registration and login, request authorization, duplicate room creation and joining, optional result cards, concurrent result submission, history, color-identity stats, and leaderboard pagination. The regular unit-test run skips this test when no test database is configured.

@@ -9,9 +9,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -19,13 +20,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.example.mtgstatapp.composables.navigation.NavBarScreens
+import com.example.mtgstatapp.composables.navigation.NavigationRoutes
 import com.example.mtgstatapp.viewmodel.ViewModel
 
 /*Simple UI that swaps between screens for views.*/
 @Composable
 fun MainContentScreen(viewModel: ViewModel, navHostController: NavHostController)
 {
-    var selectedIndex by remember { mutableIntStateOf(0) }
+    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    val returnToLogin = {
+        navHostController.navigate(NavigationRoutes.LOGIN.name) {
+            popUpTo(NavigationRoutes.LOGIN.name) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+    if (viewModel.currentPlayer.playerId.isBlank()) {
+        LaunchedEffect(Unit) { returnToLogin() }
+        return
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -48,15 +60,19 @@ fun MainContentScreen(viewModel: ViewModel, navHostController: NavHostController
                 }
             }
         }
-    ){innerPadding -> Content(modifier = Modifier.padding(innerPadding), selectedIndex, viewModel)}
+    ){innerPadding -> Content(Modifier.padding(innerPadding), NavBarScreens.entries[selectedIndex], viewModel) {
+        viewModel.logout()
+        returnToLogin()
+    }}
 
 }
 
 @Composable
-fun Content(modifier: Modifier = Modifier, selectedIndex : Int, viewModel: ViewModel){
-    when(selectedIndex){
-        0->HomeScreen(viewModel, modifier)
-        1->MyCommanderScreen(viewModel)
-        2->GameScreen(viewModel, modifier)
+private fun Content(modifier: Modifier, screen: NavBarScreens, viewModel: ViewModel, onSignOut: () -> Unit) {
+    when (screen) {
+        NavBarScreens.HOME -> HomeScreen(viewModel, modifier, onSignOut)
+        NavBarScreens.COMMANDERS -> MyCommanderScreen(viewModel, modifier)
+        NavBarScreens.GAMES -> GameScreen(viewModel, modifier)
+        NavBarScreens.LEADERBOARD -> LeaderboardScreen(viewModel, modifier)
     }
 }

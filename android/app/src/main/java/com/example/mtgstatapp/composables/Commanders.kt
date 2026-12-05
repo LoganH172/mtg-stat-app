@@ -3,35 +3,31 @@ package com.example.mtgstatapp.composables
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -40,97 +36,74 @@ import coil3.request.ImageRequest
 import com.example.mtgstatapp.R
 import com.example.mtgstatapp.viewmodel.ViewModel
 import edu.csci4420.commander.proto.Card
-import edu.csci4420.commander.proto.PlayerProfile
-import kotlin.collections.forEach
+import java.text.NumberFormat
 
-/*Currently placeholder text, but will show game data sourced from database in LazyList with Card composables
-* for each game. Data to include would be players, their associated commanders and who won. Playgroups should be
-* implemented to allow for filtering by playgroup.*/
 @Composable
-fun MyCommanderScreen(viewModel : ViewModel){
-    Column(
-        modifier = Modifier
-            .background(Color(0xFF1C4DA4))
-            .fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally)
-    {
-        CommanderCard(viewModel)
-    }
-}
-
-
-//Commander card, similar to game card but takes in commander data and shows per commander basis
-@Composable
-fun CommanderCard(viewModel : ViewModel){
-
-    viewModel.currentPlayerCommanderList.forEach { commander ->
-        var expandedView  by remember{ mutableStateOf(false) }
-        val rotation by animateFloatAsState(
-            targetValue = if (expandedView) 180f else 0f,
-            label = "Dropdown"
-        )
-
-        Card(modifier = Modifier
-            .heightIn(max = 280.dp)
-            .fillMaxWidth()
-            .animateContentSize()
-            .clickable{expandedView = !expandedView}
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                CommanderCardIcon(viewModel, commander)
-                Text(commander.name)
-                Icon(
-                    modifier = Modifier.rotate(rotation),
-                    painter = painterResource(R.drawable.rounded_arrow_drop_down_24),
-                    contentDescription = "Dropdown arrow")
-
+fun MyCommanderScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
+    val commanders = viewModel.currentPlayerCommanderList
+    LazyColumn(
+        modifier.fillMaxSize().background(Color(0xFF1C4DA4)),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("My Commanders", color = Color.White, style = MaterialTheme.typography.titleLarge)
+        }
+        if (commanders.isEmpty()) {
+            item {
+                val message = if (viewModel.isLoadingMatchHistory) "Loading commanders…" else "No commanders from saved matches"
+                Text(message, color = Color.White)
             }
-
-            if (expandedView)
-            {
-                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
-                {
-
-                    Column(modifier = Modifier.fillMaxWidth())
-                    {
-                        Text("WINS: ${viewModel.commanderWinLoss(commander).wins}")
-                    }
-
-                    Column(modifier = Modifier.fillMaxWidth())
-                    {
-                        Text("LOSSES: ${viewModel.commanderWinLoss(commander).losses}")
-                    }
-                    Column(modifier = Modifier.fillMaxWidth())
-                    {
-                        Text("WINRATE: ${viewModel.commanderWinLoss(commander).winrate}")
-                    }
-                    Column(modifier = Modifier.fillMaxWidth())
-                    {
-                        Text("TIMES PLAYED: ${viewModel.commanderWinLoss(commander).gamesPlayed}")
-                    }
-                }
+        }
+        items(commanders, key = { it.scryfallId }) { commander ->
+            CommanderCard(viewModel, commander)
+        }
+        if (viewModel.hasMoreMatchHistory && !viewModel.offlineProfile) {
+            item {
+                OutlinedButton(
+                    onClick = viewModel::loadMoreMatchHistory,
+                    enabled = !viewModel.isLoadingMatchHistory
+                ) { Text("Load more matches", color = Color.White) }
             }
         }
     }
 }
 
 @Composable
-fun CommanderCardIcon(viewModel: ViewModel, commander: Card){
-    val imageURL = viewModel.imageFromScryfall(commander)
-    val context = LocalContext.current
-    if (imageURL.isBlank()) {
-        Text("No commander data")
-    } else {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(imageURL)
-                .build(),
-            imageLoader = viewModel.imageLoader,
-            contentDescription = commander.name,
-            modifier = Modifier
-                .width(70.dp)
-                .aspectRatio(244f / 340f)
-        )
+private fun CommanderCard(viewModel: ViewModel, commander: Card) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "Commander stats")
+
+    Card(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val imageUrl = viewModel.imageFromScryfall(commander)
+                if (imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current).data(imageUrl).build(),
+                        imageLoader = viewModel.imageLoader,
+                        contentDescription = commander.name,
+                        modifier = Modifier.width(70.dp).aspectRatio(244f / 340f)
+                    )
+                }
+                Text(commander.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(
+                    modifier = Modifier.rotate(rotation),
+                    painter = painterResource(R.drawable.rounded_arrow_drop_down_24),
+                    contentDescription = if (expanded) "Hide commander stats" else "Show commander stats"
+                )
+            }
+            if (expanded) {
+                val stats = viewModel.commanderWinLoss(commander)
+                val winRate = NumberFormat.getPercentInstance().format(stats.winrate.toDouble() / 100)
+                Text("${stats.wins} wins · ${stats.losses} losses")
+                Text("${stats.gamesPlayed} played · $winRate win rate")
+                if (viewModel.hasMoreMatchHistory) Text("Based on downloaded matches")
+            }
+        }
     }
 }

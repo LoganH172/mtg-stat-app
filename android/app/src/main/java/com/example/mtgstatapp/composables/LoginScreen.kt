@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
@@ -118,6 +117,16 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
                 if (viewModel.isRegistering) "Already have an account? Log in"
                 else "New user? Register"
             )
+        }
+        if (viewModel.hasSavedProfile) {
+            TextButton(
+                enabled = !viewModel.isAuthenticating,
+                onClick = {
+                    viewModel.openSavedProfile {
+                        navHostController.navigate(NavigationRoutes.MAIN.name) { launchSingleTop = true }
+                    }
+                }
+            ) { Text("Open saved profile offline") }
         }
     }
 }

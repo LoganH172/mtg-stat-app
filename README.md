@@ -1,47 +1,74 @@
 # Commander Ledger
 
-Commander Ledger is the Fall 2026 CSCI 4420 final project for tracking Magic Commander matches. The Android app and Java server communicate over gRPC. The server stores match results in MySQL and retrieves card data and available daily prices from Scryfall.
+Commander Ledger is the Fall 2026 CSCI 4420 project for tracking Magic Commander matches. Kotlin and Jetpack Compose run on Android. A Java gRPC server validates sessions and match results, stores shared data in MySQL, and retrieves card information from Scryfall. Android uses Room to preserve downloaded data and results waiting to sync.
 
 ## 1. Initialize MySQL
 
-Start MySQL 8.4. In MySQL Workbench or the MySQL command-line client, run these scripts in order using an account that can create databases and tables.
+Use MySQL 8.4 and a fresh demo database. Run these scripts in order with an account that can create the schema and user.
 
 1. [docker/commanderDBInit.sql](docker/commanderDBInit.sql)
 2. [server/sql/001-match-rooms.sql](server/sql/001-match-rooms.sql)
 3. [server/sql/002-match-results.sql](server/sql/002-match-results.sql)
 
-Run the base script on a fresh demo database because it drops existing project tables. Run both migrations before starting the server.
+The base script drops existing project tables. Initialize a disposable database for the demo and the integration test.
+
+With Docker Desktop and Windows Command Prompt, you can run the three scripts automatically on an isolated database. Clone the repository, change to its root, and enter this on one line.
+
+```cmd
+docker run -d --rm --name commander-demo-db -p 127.0.0.1:3307:3306 -e MYSQL_ROOT_PASSWORD=commander-local-demo --mount "type=bind,source=%CD%\docker\commanderDBInit.sql,target=/docker-entrypoint-initdb.d/01-base.sql,readonly" --mount "type=bind,source=%CD%\server\sql\001-match-rooms.sql,target=/docker-entrypoint-initdb.d/02-rooms.sql,readonly" --mount "type=bind,source=%CD%\server\sql\002-match-results.sql,target=/docker-entrypoint-initdb.d/03-results.sql,readonly" mysql:8.4
+docker logs --tail 40 commander-demo-db
+```
+
+Wait for `MySQL init process done. Ready for start up.` and then `ready for connections` on port 3306 inside the container. Windows connects through port 3307. This disposable container loses its data when stopped.
 
 ## 2. Start the Java server
 
-Use JDK 17. From the `server` directory, run these commands in PowerShell.
+Install JDK 17, open CMD in the repository's `server` directory, and run these commands. The Docker example above uses port 3307. Use port 3306 for a standard local MySQL installation.
 
-```powershell
-$env:COMMANDER_DB_URL = 'jdbc:mysql://127.0.0.1:3306/commander?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
-$env:COMMANDER_DB_USER = 'server'
-$env:COMMANDER_DB_PASSWORD = Read-Host 'Local MySQL password'
-.\gradlew.bat run
+```cmd
+set "COMMANDER_DB_URL=jdbc:mysql://127.0.0.1:3307/commander?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+set "COMMANDER_DB_USER=server"
+set "COMMANDER_DB_PASSWORD=commanderdb"
+gradlew.bat run
 ```
 
-Use the password for the MySQL `server` account created by the base script. The server listens on port 50051. See the [server README](server/README.md) for tests and individual RPCs.
+Use your actual MySQL password if you changed the local demo password in the schema. Leave the terminal open after you see `Commander server listening on port 50051`. See the [server README](server/README.md) for the RPCs and database test.
 
-## 3. Run Android
+## 3. Build and install Android
 
-Open the `android` directory in Android Studio with Android SDK 37. The app defaults to `10.0.2.2` for an emulator on the same computer as the server.
+Open the `android` directory in Android Studio. Install Android SDK 37 and SDK Platform-Tools. The app defaults to `10.0.2.2` for an emulator. For USB, build with `127.0.0.1` and forward port 50051 on each phone.
 
-For two physical devices, connect both to the server computer's network and build with the server's LAN address. From the `android` directory, replace the example IP and run the following command.
+From the `android` directory in a second CMD window:
 
-```powershell
-.\gradlew.bat assembleDebug -PcommanderServerHost=192.168.1.25
+```cmd
+gradlew.bat assembleDebug -PcommanderServerHost=127.0.0.1
+set "ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
+"%ADB%" devices -l
 ```
 
-Install `android/app/build/outputs/apk/debug/app-debug.apk` on both devices. The server computer must allow connections to port 50051 from those devices.
+Enable USB debugging on each phone and approve the computer. Run these two lines for each phone, replacing `PHONE_SERIAL` with the serial shown by ADB.
+
+```cmd
+"%ADB%" -s PHONE_SERIAL reverse tcp:50051 tcp:50051
+"%ADB%" -s PHONE_SERIAL install -r "app\build\outputs\apk\debug\app-debug.apk"
+```
+
+Repeat the `reverse` command after reconnecting a phone. For an isolated LAN demo, build with the server computer’s LAN address instead and allow incoming TCP 50051 on that private network. For a remote deployment, set `COMMANDER_TLS_CERT` and `COMMANDER_TLS_KEY` to the server’s PEM certificate chain and PKCS#8 private key. Build Android with `-PcommanderServerHost=YOUR_HOSTNAME -PcommanderServerTls=true`. The hostname must match a certificate trusted by Android. The default plaintext transport is for a local USB, emulator, or isolated-network demo.
 
 ## Two-device demo
 
-1. Sign in with a different account on each device. On the host, choose **Create New Match** and share the room code. On the guest, choose **Join Match** and enter it.
-2. Open **Match Room** on each device and select a commander for that player. Give the host the full roster with **Refresh room**.
-3. On the host, select the winner and choose **Submit match**. On the guest, choose **Refresh room** to see the saved winner.
-4. Open **History** on both devices and expand the completed match. Confirm its players, commanders, and winner. Return to Home to see the updated stats.
+1. Register two separate accounts. On the host, tap **Home → + → Create New Match** and copy the room code. On the guest, tap **Join Match** and enter the code.
+2. Open **Match Room** and choose one commander on each phone. On the host, tap **Refresh room** and confirm the two selections.
+3. On the host, select the winner. Optionally choose a **Most Valuable Card** for the winner and a **Losing Card** for each eliminated player. Tap **Submit match**.
+4. Refresh **History** on both phones. Expand the match to see the participants, commanders, winner, and any optional cards. On Home, verify the win/loss chart, color-identity records, last commander, and Scryfall price availability.
+5. Refresh **Leaderboard** on both phones and compare the shared standings. **My Commanders** displays the player’s commander records based on downloaded matches.
 
-The app caches player profiles in Room. The Java backend supports match history, leaderboard pages, and Scryfall pricing through the [shared gRPC contracts](proto/README.md).
+## Offline behavior
+
+After an online sign-in, **Open saved profile offline** opens the last signed-in profile from the login screen on that device. Cached stats, leaderboard pages, completed matches, and the last room can be viewed without a server connection. Capture both commander selections by refreshing the room while connected before demonstrating offline submission.
+
+If the host records a result and the server cannot be reached, Android saves the request in Room and retries while the app is running and signed in. After an app restart or session expiration, sign in with the same account to resume. Use **Sync results** on Home to trigger a retry. Results update the official history and standings after the server accepts them. A rejected result remains visible with the server’s explanation. New rooms, joining other players, and live card searches require a connection.
+
+## Verify and present
+
+Run `gradlew.bat test` from `server` and `gradlew.bat :app:testDebugUnitTest :app:assembleDebug` from `android`. See [the demo notes](DEMO.md) for the architecture and verification checklist.

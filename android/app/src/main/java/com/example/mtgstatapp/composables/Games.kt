@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,8 +57,11 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
             Text("Match history", color = Color.White, style = MaterialTheme.typography.titleLarge)
             OutlinedButton(
                 onClick = viewModel::refreshMatchHistory,
-                enabled = playerId.isNotEmpty() && !loading
+                enabled = playerId.isNotEmpty() && !loading && !viewModel.offlineProfile
             ) { Text("Refresh", color = Color.White) }
+        }
+        if (viewModel.offlineProfile) {
+            Text("Offline · saved matches", modifier = Modifier.padding(horizontal = 16.dp), color = Color.White)
         }
         if (matches.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -77,9 +81,9 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(matches, key = { it.matchId }) { match ->
-                    GameCard(match, playerId, viewModel.formatMatchTime(match))
+                    GameCard(match, playerId, viewModel.formatMatchTime(match), viewModel::findCardName)
                 }
-                if (viewModel.hasMoreMatchHistory) {
+                if (viewModel.hasMoreMatchHistory && !viewModel.offlineProfile) {
                     item {
                         OutlinedButton(
                             onClick = viewModel::loadMoreMatchHistory,
@@ -94,7 +98,7 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun GameCard(match: Match, playerId: String, playedAt: String) {
+private fun GameCard(match: Match, playerId: String, playedAt: String, lookupCard: suspend (String) -> String?) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "Match details")
     val winnerId = match.result.winnerPlayerId
@@ -131,6 +135,12 @@ private fun GameCard(match: Match, playerId: String, playedAt: String) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(participant.player.username, style = MaterialTheme.typography.bodyLarge)
                             Text(participant.commander.name.ifBlank { "Commander unavailable" })
+                            if (participant.player.playerId == winnerId && match.result.hasMostValuableCardScryfallId()) {
+                                ResultCardLabel("Most Valuable Card", match.result.mostValuableCardScryfallId, lookupCard)
+                            }
+                            match.result.losingCardsList.firstOrNull { it.playerId == participant.player.playerId }?.let {
+                                ResultCardLabel("Losing Card", it.scryfallId, lookupCard)
+                            }
                         }
                         if (participant.player.playerId == winnerId) {
                             Text("Winner", color = MaterialTheme.colorScheme.primary)
@@ -140,4 +150,11 @@ private fun GameCard(match: Match, playerId: String, playedAt: String) {
             }
         }
     }
+}
+
+@Composable
+private fun ResultCardLabel(label: String, printingId: String, lookupCard: suspend (String) -> String?) {
+    var name by remember(printingId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(printingId) { name = lookupCard(printingId) }
+    Text("$label · ${name ?: "Card details unavailable"}", style = MaterialTheme.typography.bodySmall)
 }

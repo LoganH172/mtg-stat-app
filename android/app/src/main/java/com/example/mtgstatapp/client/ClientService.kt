@@ -1,7 +1,6 @@
 package com.example.mtgstatapp.client
 
 import android.content.Context
-import com.google.common.primitives.Shorts
 import edu.csci4420.commander.proto.AuthReply
 import edu.csci4420.commander.proto.AuthServiceGrpcKt
 import edu.csci4420.commander.proto.Card
@@ -21,20 +20,15 @@ import edu.csci4420.commander.proto.ListLeaderboardRequest
 import edu.csci4420.commander.proto.ListMatchHistoryReply
 import edu.csci4420.commander.proto.ListMatchHistoryRequest
 import edu.csci4420.commander.proto.LoginRequest
-import edu.csci4420.commander.proto.LosingCard
 import edu.csci4420.commander.proto.Match
 import edu.csci4420.commander.proto.MatchServiceGrpcKt
-import edu.csci4420.commander.proto.PlayerProfile
 import edu.csci4420.commander.proto.RegisterRequest
 import edu.csci4420.commander.proto.SearchCardsRequest
 import edu.csci4420.commander.proto.SelectCommanderRequest
 import edu.csci4420.commander.proto.StatsServiceGrpcKt
 import edu.csci4420.commander.proto.SubmitMatchResultRequest
-import edu.csci4420.commander.proto.playerOrNull
 import io.grpc.ManagedChannel
 import io.grpc.android.AndroidChannelBuilder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.util.concurrent.TimeUnit
 import io.grpc.Metadata
@@ -46,7 +40,8 @@ import kotlinx.coroutines.flow.Flow
 class ClientService(
     context: Context,
     host : String,
-    port : Int
+    port : Int,
+    useTls: Boolean = false
 ): Closeable {
 
     //Sets the metadata authorization key based on the server definition
@@ -60,7 +55,7 @@ class ClientService(
     private val channel: ManagedChannel = AndroidChannelBuilder
         .forAddress(host, port)
         .context(context.applicationContext)
-        .usePlaintext()
+        .apply { if (useTls) useTransportSecurity() else usePlaintext() }
         .build()
 
     /*All stubs are corotuine stubs, so that android does not get blocked on any thread for too long.
@@ -185,19 +180,8 @@ class ClientService(
         return response
     }
 
-    //Optional fields left out. SUbmits the finalized result for a match with passed values.
-    suspend fun matchSubmit(matchID : String, winningPlayerID : String, losingCards : List<LosingCard>): Match{
-        val request = SubmitMatchResultRequest.newBuilder()
-            .setMatchId(matchID)
-            .setWinnerPlayerId(winningPlayerID)
-            .addAllLosingCards(losingCards)
-            .build()
-        val response = matchStub
-            .withAuth()
-            .withDeadlineAfter(10, TimeUnit.SECONDS)
-            .submitMatchResult(request)
-        return response
-    }
+    suspend fun matchSubmit(request: SubmitMatchResultRequest): Match =
+        matchStub.withAuth().withDeadlineAfter(10, TimeUnit.SECONDS).submitMatchResult(request)
 
     //Selects commander per match for each participant
     suspend fun matchCommanderSelect(matchID: String, commanderScryfallID : String): Match{

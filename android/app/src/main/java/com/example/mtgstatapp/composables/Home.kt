@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,22 +20,19 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType.Companion.PrimaryEditable
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,16 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.mtgstatapp.R
@@ -62,90 +54,124 @@ import com.example.mtgstatapp.viewmodel.ViewModel
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import edu.csci4420.commander.proto.Match
-import edu.csci4420.commander.proto.card
-import kotlinx.coroutines.delay
+import edu.csci4420.commander.proto.Card
+import edu.csci4420.commander.proto.CardFinish
+import edu.csci4420.commander.proto.ColorIdentity
+import edu.csci4420.commander.proto.ManaColor
+import edu.csci4420.commander.proto.WinLossRecord
+import java.text.NumberFormat
 import java.util.Locale
-import kotlin.time.Duration.Companion.milliseconds
 
-/*Intention is to have the home screen act as the player data screen.This way specific game data can be another screen
-* with more granularity. The home screen will only show the most recent commander, date of last game, wins, losses, winrate,
-* and possibly commander color breakdown if possible through Scryfall integration.*/
 @Composable
-fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
-    //Intialize current player's stats and match history (used for time and ensures other screens can just update)
-    LaunchedEffect(viewModel.currentPlayer.playerId, viewModel.currentPlayerMatchHistory, viewModel.currentPlayerLatestCommander)
-    {
-        if (viewModel.currentPlayer.playerId.isNotEmpty())
-        {
-            viewModel.playerStats()
-        }
-
-    }
-    //Future goal -> Break all complex elements into own composable function and let main call handle layout
-    Box(
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.background)
-            .fillMaxSize()
-            .then(modifier)
-    )
-    {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Spacer(modifier = Modifier.size(0.dp, 50.dp))
+fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) {
+    LaunchedEffect(viewModel.currentPlayer.playerId) { viewModel.playerStats() }
+    val stats = viewModel.currentPlayerWLRecord
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(400.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            )
-            {
-                LastCommanderImage(viewModel)
-                ColorFrequencyPieChart(viewModel)
-            }
-            Spacer(modifier = Modifier.size(0.dp, 100.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            )
-            {
-                if (viewModel.currentPlayerLastTimePlayed == null){
-                    Text("Loading...", fontWeight = FontWeight.W600)
-                }
-                else{
-
-                    Text("Last Played:  ${viewModel.currentPlayerLastTimePlayed}",
-                    fontWeight = FontWeight.W600)
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(viewModel.currentPlayer.username, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = onSignOut) {
+                    Text(if (viewModel.offlineProfile) "Sign in" else "Sign out")
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            )
-            {
-                if (viewModel.currentPlayerWLRecord == null){
-                    Text("Loading...", fontWeight = FontWeight.W600)
-                }
-                else
-                {
-                    Text("Wins: ${viewModel.currentPlayerWLRecord.wins}",
-                    fontWeight = FontWeight.W600)
-
-                    Text("Games Played: ${viewModel.currentPlayerWLRecord.gamesPlayed}",
-                    fontWeight = FontWeight.W600)
-
-                    Text("Winrate: ${viewModel.currentPlayerWLRecord.winPercentage}",
-                    fontWeight = FontWeight.W600)
-                }
-
+            if (viewModel.offlineProfile) Text("Offline · showing data saved on this device")
+            viewModel.profileStatsError?.let { Text(it) }
+            WinLossChart(stats)
+            Text(viewModel.currentPlayerLastTimePlayed?.let {
+                if (viewModel.currentPlayerMatchHistory.isEmpty()) it else "Last played $it"
+            } ?: "Loading match history…")
+            LastCommanderImage(viewModel)
+            viewModel.currentPlayerMostPlayerColorIdentity?.let {
+                Text("Most played color identity · ${it.displayName()}")
             }
-
+            if (viewModel.currentPlayerColorIdentityRecord.isNotEmpty()) {
+                Text("Record by color identity", style = MaterialTheme.typography.titleMedium)
+                viewModel.currentPlayerColorIdentityRecord.forEach { entry ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val colors = entry.colorIdentity.colorsList
+                        if (colors.isEmpty()) {
+                            Box(Modifier.size(10.dp).background(Color(0xFF9E9E9E), CircleShape))
+                        } else {
+                            colors.forEach { color ->
+                                Box(Modifier.size(10.dp).background(color.swatchColor(), CircleShape))
+                            }
+                        }
+                        Text("${entry.colorIdentity.displayName()} · ${entry.record.wins} W · ${entry.record.losses} L")
+                    }
+                }
+            }
+            if (viewModel.pendingResults.isNotEmpty()) {
+                Text("Saved results", style = MaterialTheme.typography.titleMedium)
+                viewModel.syncMessage?.let { Text(it) }
+                viewModel.pendingResults.forEach { pending ->
+                    val room = viewModel.serverMatch.takeIf { it.matchId == pending.matchId }?.roomCode
+                    Text(room?.takeIf(String::isNotBlank)?.let { "Room $it" } ?: "Match ${pending.matchId.take(8)}")
+                    val error = pending.error
+                    if (error == null) {
+                        Text("Waiting to sync")
+                    } else {
+                        Text(error, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { viewModel.discardRejectedResult(pending.matchId) }) {
+                            Text("Dismiss rejected result")
+                        }
+                    }
+                }
+                if (!viewModel.offlineProfile) {
+                    OutlinedButton(onClick = viewModel::syncPendingResults) { Text("Sync results") }
+                }
+            }
         }
         MatchFloatingDrawer(viewModel, modifier = Modifier.align(Alignment.BottomEnd))
         MatchDialogWindowController(viewModel)
     }
 }
+
+private fun ColorIdentity.displayName(): String =
+    colorsList.joinToString(" / ") {
+        it.name.removePrefix("MANA_COLOR_").lowercase(Locale.ROOT).replaceFirstChar(Char::uppercaseChar)
+    }.ifEmpty { "Colorless" }
+
+private fun ManaColor.swatchColor(): Color = when (this) {
+    ManaColor.MANA_COLOR_WHITE -> Color(0xFFC3B270)
+    ManaColor.MANA_COLOR_BLUE -> Color(0xFF006DB3)
+    ManaColor.MANA_COLOR_BLACK -> Color(0xFF16002F)
+    ManaColor.MANA_COLOR_RED -> Color(0xFFAF2321)
+    ManaColor.MANA_COLOR_GREEN -> Color(0xFF4A8A3D)
+    else -> Color(0xFF9E9E9E)
+}
+
+@Composable
+private fun WinLossChart(stats: WinLossRecord) {
+    val winColor = MaterialTheme.colorScheme.primary
+    val lossColor = MaterialTheme.colorScheme.tertiary
+    val emptyColor = MaterialTheme.colorScheme.surfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(84.dp)) {
+            if (stats.gamesPlayed == 0L) {
+                drawCircle(emptyColor)
+            } else {
+                val wins = (stats.winPercentage * 3.6).toFloat().coerceIn(0f, 360f)
+                drawArc(winColor, -90f, wins, useCenter = true)
+                drawArc(lossColor, -90f + wins, 360f - wins, useCenter = true)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("${stats.wins} wins", color = winColor)
+            Text("${stats.losses} losses", color = lossColor)
+            val winRate = NumberFormat.getPercentInstance().format(stats.winPercentage / 100)
+            Text("${stats.gamesPlayed} games · $winRate win rate")
+        }
+    }
+}
+
 //Composable for floating action drawer when player clicks the floating action add button
 @Composable
 fun MatchFloatingDrawer(viewModel: ViewModel, modifier: Modifier){
@@ -165,26 +191,28 @@ fun MatchFloatingDrawer(viewModel: ViewModel, modifier: Modifier){
                     }
                 })
         {
-            FloatingActionButtonMenuItem(
-                onClick = { viewModel.showDialog = true; viewModel.creatingMatch = true; viewModel.createMatch()},
-                text = { Text("Create New Match") },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.rounded_note_add_24),
-                        contentDescription = "Create Match"
-                    )
-                }
-            )
-            FloatingActionButtonMenuItem(
-                onClick = { viewModel.showDialog = true; viewModel.joiningMatch = true },
-                text = { Text("Join Match") },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.rounded_group_24),
-                        contentDescription = "Join Match"
-                    )
-                }
-            )
+            if (!viewModel.offlineProfile) {
+                FloatingActionButtonMenuItem(
+                    onClick = { viewModel.showDialog = true; viewModel.creatingMatch = true; viewModel.createMatch()},
+                    text = { Text("Create New Match") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.rounded_note_add_24),
+                            contentDescription = "Create Match"
+                        )
+                    }
+                )
+                FloatingActionButtonMenuItem(
+                    onClick = { viewModel.showDialog = true; viewModel.joiningMatch = true },
+                    text = { Text("Join Match") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.rounded_group_24),
+                            contentDescription = "Join Match"
+                        )
+                    }
+                )
+            }
             if (viewModel.serverMatch.matchId.isNotEmpty()) {
                 FloatingActionButtonMenuItem(
                     onClick = { viewModel.showDialog = true; viewModel.showingMatchRoom = true },
@@ -324,241 +352,164 @@ fun MatchRoomDialog(viewModel: ViewModel) {
     val playerId = viewModel.currentPlayer.playerId
     val isHost = match.createdByPlayerId == playerId
     val isComplete = match.hasResult()
+    val pending = viewModel.pendingResults.firstOrNull { it.matchId == match.matchId }
     val players = match.participantsList
-    val canSubmit = players.any { it.player.playerId == viewModel.winningPlayerID }
+    val winnerId = viewModel.winningPlayerID
+    val canSubmit = pending == null && players.any { it.player.playerId == winnerId }
         && players.all { it.hasCommander() }
+    var chooseCommander by remember(match.matchId) { mutableStateOf(false) }
+    var targetPlayer by remember(match.matchId, winnerId) { mutableStateOf<String?>(null) }
+    var selectedCards by remember(match.matchId, winnerId) { mutableStateOf<Map<String, Card>>(emptyMap()) }
 
-    LaunchedEffect(match.matchId) {
-        viewModel.getMatch(match.matchId)
-    }
+    LaunchedEffect(match.matchId) { viewModel.getMatch(match.matchId) }
 
-    Dialog(onDismissRequest = { viewModel.onDismiss() }) {
+    Dialog(onDismissRequest = viewModel::onDismiss) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.75f),
+            Modifier.fillMaxWidth().fillMaxHeight(0.82f),
             shape = RoundedCornerShape(8.dp)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(if (isComplete) "Completed match" else "Room ${match.roomCode}")
-                    IconButton({ viewModel.onDismiss() }) {
-                        Icon(painterResource(R.drawable.rounded_close_24),
-                            contentDescription = "Close Dialog")
+                    IconButton(viewModel::onDismiss) {
+                        Icon(painterResource(R.drawable.rounded_close_24), contentDescription = "Close dialog")
                     }
                 }
-                viewModel.matchError?.let { Text(it) }
-                if (!isComplete) {
-                    CommanderSelectDropdown(viewModel)
+                viewModel.matchError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (pending != null) Text(pending.error ?: "Result saved on this device. Waiting to sync.")
+                if (!isComplete && !viewModel.offlineProfile && pending == null) {
+                    OutlinedButton(onClick = { chooseCommander = true }, enabled = !viewModel.isUpdatingMatch) {
+                        Text("Choose your commander")
+                    }
                 }
                 players.forEach { participant ->
                     val participantId = participant.player.playerId
-                    val commander = participant.commander.name.ifEmpty { "Commander pending" }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f)) {
                             Text(participant.player.username)
-                            Text(commander)
-                            if (isComplete && match.result.winnerPlayerId == participantId) {
-                                Text("Winner")
-                            }
+                            Text(participant.commander.name.ifBlank { "Commander pending" })
+                            if (isComplete && match.result.winnerPlayerId == participantId) Text("Winner")
                         }
-                        if (isHost && !isComplete) {
+                        if (isHost && !isComplete && pending == null) {
                             Checkbox(
-                                checked = viewModel.winningPlayerID == participantId,
-                                onCheckedChange = { checked ->
-                                    viewModel.winningPlayerID = if (checked) participantId else ""
-                                },
-                                enabled = !viewModel.isUpdatingMatch
+                                checked = winnerId == participantId,
+                                onCheckedChange = { viewModel.winningPlayerID = if (it) participantId else "" },
+                                enabled = !viewModel.isUpdatingMatch,
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Mark ${participant.player.username} as winner"
+                                }
                             )
                         }
                     }
                 }
-                if (!isComplete) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { viewModel.getMatch(match.matchId) },
-                            enabled = !viewModel.isUpdatingMatch
-                        ) { Text("Refresh room") }
-                        if (isHost) {
-                            Button(
-                                onClick = { viewModel.submitMatch(match.matchId, viewModel.winningPlayerID) },
-                                enabled = canSubmit && !viewModel.isUpdatingMatch
-                            ) { Text("Submit match") }
+                if (isHost && !isComplete && pending == null && winnerId.isNotBlank() && !viewModel.offlineProfile) {
+                    Text("Optional result cards", style = MaterialTheme.typography.titleSmall)
+                    players.forEach { participant ->
+                        val id = participant.player.playerId
+                        val label = if (id == winnerId) "Most Valuable Card" else "Losing Card · ${participant.player.username}"
+                        OutlinedButton(onClick = { targetPlayer = id }, enabled = !viewModel.isUpdatingMatch) {
+                            Text(selectedCards[id]?.let { "$label · ${it.name}" } ?: label)
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun CommanderSelectDropdown(viewModel: ViewModel){
-
-
-    var searchCommander by remember { mutableStateOf("") }
-    var expandDropdown by remember { mutableStateOf(false) }
-    val searchResults = viewModel.cardSearchReturn.collectAsState()
-    //Changes on keyed values
-    LaunchedEffect(searchCommander, expandDropdown) {
-        //Ignore other rows
-        if (!expandDropdown)
-            return@LaunchedEffect
-        //Ignore short requests
-        if (searchCommander.trim().length < 2)
-        {
-            viewModel.cardSearch("", false, 10)
-            return@LaunchedEffect
-        }
-        //Debounce keystrokes to allow for live feed effect
-        delay(100.milliseconds)
-        viewModel.cardSearch(searchCommander, true, 10)
-    }
-
-    ExposedDropdownMenuBox(
-        expanded = expandDropdown && searchResults.value.isNotEmpty(),
-        onExpandedChange = {expandDropdown = it}){
-        OutlinedTextField(
-            value = searchCommander,
-            onValueChange = {
-                searchCommander = it
-                expandDropdown = true
-            },
-            enabled = !viewModel.isUpdatingMatch,
-            label = { Text("Search for your commander") },
-            modifier = Modifier
-                .menuAnchor(PrimaryEditable, enabled = true)
-                .fillMaxWidth())
-        ExposedDropdownMenu(
-            expanded = expandDropdown && searchResults.value.isNotEmpty(),
-            onDismissRequest = {expandDropdown = false}) {
-
-            searchResults.value.forEach { card ->
-                DropdownMenuItem(
-                    text = {Text(card.name)},
-                    enabled = !viewModel.isUpdatingMatch,
-                    onClick = {
-                        searchCommander = card.name
-                        expandDropdown = false
-                        viewModel.selectCommander(viewModel.serverMatch.matchId, card.scryfallId)
+                if (!isComplete) {
+                    if (!viewModel.offlineProfile) {
+                        OutlinedButton(
+                            onClick = { viewModel.getMatch(match.matchId) },
+                            enabled = !viewModel.isUpdatingMatch
+                        ) { Text("Refresh room") }
                     }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun ColorFrequencyPieChart(viewModel: ViewModel){
-
-    val playedColor = viewModel.currentPlayerColorSplit.filter { it.gamesPlayed > 0 }
-    val totalPlayedColor = playedColor.sumOf{it.gamesPlayed}.toFloat()
-    if (totalPlayedColor <= 0)
-    {
-        Text("No color data found")
-    }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Canvas(modifier = Modifier.size(160.dp)) {
-            var startAngle = -90f
-
-            playedColor.forEach { stat ->
-                val sweepAngle = (stat.gamesPlayed / totalPlayedColor) * 360f
-                drawArc(
-                    color = colorPicker(stat.colorCode),
-                    startAngle = startAngle,
-                    sweepAngle = sweepAngle,
-                    useCenter = false,
-                    size = Size(size.width, size.height),
-                    style = Stroke(width = 60.0f, cap = StrokeCap.Butt)
-                )
-                startAngle += sweepAngle
-            }
-        }
-    }
-
-}
-
-fun colorPicker(code: String): Color = when (code) {
-    "W" -> Color(0xFFC3B270)
-    "U" -> Color(0xFF006DB3)
-    "B" -> Color(0xFF16002F)
-    "R" -> Color(0xFFAF2321)
-    "G" -> Color(0xFF4A8A3D)
-    "C" -> Color(0xFF9E9E9E)
-    else -> Color.LightGray
-}
-
-@Composable
-fun LastCommanderImage(viewModel: ViewModel) {
-    val commander = viewModel.currentPlayerLatestCommander
-    LaunchedEffect(commander.scryfallId, commander.availableFinishesList) {
-        if (commander.scryfallId.isNotEmpty()) {
-            viewModel.commanderPricing(commander)
-        }
-    }
-    var face by remember(commander.scryfallId) { mutableStateOf(0) }
-    var imageURL = viewModel.imageFromScryfall(commander, face)
-    val context = LocalContext.current
-    if (imageURL.isBlank()) {
-        Text("No commander data")
-
-    }
-    else
-    { //Show front face
-        Column() {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(imageURL)
-                    .build(),
-                imageLoader = viewModel.imageLoader,
-                contentDescription = viewModel.currentPlayerLatestCommander.name,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .weight(1f)
-                    .aspectRatio(488f / 680f)
-                    .clip(RoundedCornerShape(12.dp))
-            )
-
-            //If dual-faced commander, allow for transforming
-            if (commander.imageUrlsCount > 1){
-                Button(
-                    onClick = {face = (face + 1) % commander.imageUrlsCount},
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally))
-                { Text("Transform") }
-            }
-
-            Row() {
-                viewModel.commanderPriceList.forEach { price->
-                    Text("${with(viewModel){price.finish.displayName()}}: ${price.currencyCode} ${price.amount} ")
+                    if (isHost && pending == null) {
+                        Button(
+                            onClick = {
+                                viewModel.submitMatch(match.matchId, winnerId, selectedCards.mapValues { it.value.scryfallId })
+                            },
+                            enabled = canSubmit && !viewModel.isUpdatingMatch
+                        ) { Text(if (viewModel.offlineProfile) "Save result to sync" else "Submit match") }
+                    }
                 }
             }
         }
     }
+    if (chooseCommander) {
+        CardPicker(
+            viewModel, "Choose your commander", commandersOnly = true,
+            onDismiss = { chooseCommander = false },
+            onSelected = {
+                chooseCommander = false
+                viewModel.selectCommander(match.matchId, it.scryfallId)
+            }
+        )
+    }
+    targetPlayer?.let { id ->
+        val title = if (id == winnerId) "Most Valuable Card" else "Losing Card"
+        CardPicker(
+            viewModel, title, commandersOnly = false,
+            onDismiss = { targetPlayer = null },
+            onSelected = {
+                selectedCards = selectedCards + (id to it)
+                targetPlayer = null
+            },
+            onClear = if (id in selectedCards) {
+                {
+                    selectedCards = selectedCards - id
+                    targetPlayer = null
+                }
+            } else null
+        )
+    }
 }
 
 @Composable
-fun ImageAndChartCarousel(viewModel: ViewModel){
+private fun LastCommanderImage(viewModel: ViewModel) {
+    val commander = viewModel.currentPlayerLatestCommander
+    if (commander.scryfallId.isBlank()) return
 
+    LaunchedEffect(commander.scryfallId, commander.availableFinishesList, viewModel.offlineProfile) {
+        viewModel.commanderPricing(commander)
+    }
+    var face by remember(commander.scryfallId) { mutableStateOf(0) }
+    val imageUrl = viewModel.imageFromScryfall(commander, face)
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Last commander · ${commander.name}", style = MaterialTheme.typography.titleMedium)
+        if (imageUrl.isNotBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(imageUrl).build(),
+                imageLoader = viewModel.imageLoader,
+                contentDescription = commander.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(width = 128.dp, height = 176.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            if (commander.imageUrlsCount > 1) {
+                OutlinedButton(onClick = { face = (face + 1) % commander.imageUrlsCount }) { Text("Show other face") }
+            }
+        }
+        Text("Scryfall daily reference prices", style = MaterialTheme.typography.titleSmall)
+        val finishes = commander.availableFinishesList.filter {
+            it != CardFinish.CARD_FINISH_UNSPECIFIED && it != CardFinish.UNRECOGNIZED
+        }
+        when {
+            viewModel.isLoadingCommanderPrices -> Text("Loading prices…")
+            finishes.isEmpty() -> Text("Price unavailable")
+            else -> finishes.forEach { finish ->
+                val price = viewModel.commanderPriceList.firstOrNull { it.finish == finish }
+                val name = with(viewModel) { finish.displayName() }
+                Text(if (price == null) "$name · Price unavailable" else
+                    "$name · ${price.currencyCode} ${price.amount} · Retrieved ${viewModel.formatPriceTime(price.retrievedAtUnixSeconds)}")
+            }
+        }
+    }
 }
-//TODO(
-// CREATE PAGER FOR COMMANDER IMAGE AND COLOR SPLIT
-// ENSURE EVERYTHING IS RECOMPOSING WHEN UPDATED
-// SELECTCOMMANDER BUG
-// OTHER UI ADJUSTMENTS - LAZYCOLUMNS ON COMMANDER AND GAMES
-// OFFLINE FUNCTIONALITY
-// PLAYGROUPS)

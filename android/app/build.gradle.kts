@@ -6,6 +6,7 @@ plugins {
 
 }
 
+val commanderServerTls = providers.gradleProperty("commanderServerTls").orElse("false")
 val commanderServerHost = providers.gradleProperty("commanderServerHost").orElse("10.0.2.2")
 
 android {
@@ -17,6 +18,7 @@ android {
         minSdk = 24
         targetSdk = 37
         buildConfigField("String", "COMMANDER_SERVER_HOST", "\"${commanderServerHost.get()}\"")
+        buildConfigField("boolean", "COMMANDER_SERVER_TLS", commanderServerTls.get().toBooleanStrict().toString())
         versionCode = 1
         versionName = "1.0"
 

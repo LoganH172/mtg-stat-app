@@ -3,6 +3,7 @@ package edu.csci4420.commander;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.grpc.ServerInterceptors;
+import java.io.File;
 import java.util.concurrent.TimeUnit;
 
 public final class GreetingServer {
@@ -22,6 +23,14 @@ public final class GreetingServer {
             }
         }
         ServerBuilder<?> builder = ServerBuilder.forPort(port).addService(new GreetingService());
+        String certificate = System.getenv("COMMANDER_TLS_CERT");
+        String privateKey = System.getenv("COMMANDER_TLS_KEY");
+        if (certificate != null || privateKey != null) {
+            if (certificate == null || certificate.isBlank() || privateKey == null || privateKey.isBlank()) {
+                throw new IllegalArgumentException("Set both COMMANDER_TLS_CERT and COMMANDER_TLS_KEY.");
+            }
+            builder.useTransportSecurity(new File(certificate), new File(privateKey));
+        }
         String dbUrl = System.getenv("COMMANDER_DB_URL");
         if (dbUrl != null) {
             String dbUser = System.getenv("COMMANDER_DB_USER");

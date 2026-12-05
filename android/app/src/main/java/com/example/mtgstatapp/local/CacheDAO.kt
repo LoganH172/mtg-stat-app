@@ -1,28 +1,55 @@
 package com.example.mtgstatapp.local
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 
 @Dao
 interface CacheDAO {
-    //TODO - Implement final local queries (queries present are for testing and demonstrating a local cache)
+    @Upsert
+    suspend fun cachePlayerInformation(player: cPlayerEntity)
+
+    @Query("SELECT * FROM players WHERE id = :playerId")
+    suspend fun getPlayer(playerId: String): cPlayerEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun ensureSnapshot(snapshot: ProfileSnapshot)
+
+    @Query("SELECT * FROM profile_snapshots WHERE playerId = :playerId")
+    suspend fun getSnapshot(playerId: String): ProfileSnapshot?
+
+    @Query("UPDATE profile_snapshots SET stats = :stats WHERE playerId = :playerId")
+    suspend fun saveStats(playerId: String, stats: ByteArray)
+
+    @Query("UPDATE profile_snapshots SET activeRoom = :room WHERE playerId = :playerId")
+    suspend fun saveRoom(playerId: String, room: ByteArray)
+
+    @Query("UPDATE profile_snapshots SET leaderboard = :leaderboard WHERE playerId = :playerId")
+    suspend fun saveLeaderboard(playerId: String, leaderboard: ByteArray)
+
+    @Query("SELECT * FROM history_snapshots WHERE playerId = :playerId ORDER BY recordedAt DESC, matchId DESC")
+    suspend fun getHistory(playerId: String): List<HistorySnapshot>
 
     @Upsert
-    suspend fun cachePlayerInformation(player : cPlayerEntity)
+    suspend fun saveHistory(matches: List<HistorySnapshot>)
 
     @Upsert
-    suspend fun cachePlayerSession(session : cSessionEntity)
+    suspend fun saveCard(card: CardSnapshot)
 
-    @Query("DELETE FROM sessions WHERE sessionExpiration < NOW()")
-    suspend fun purgeExpiredSessions()
+    @Query("SELECT * FROM card_snapshots WHERE printingId = :printingId")
+    suspend fun getCard(printingId: String): CardSnapshot?
 
-    @Upsert
-    suspend fun cacheCommander(commander : cCommanderCardEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueueResult(result: PendingResult)
 
-    @Upsert
-    suspend fun linkPlayers2CommandersInCache(link : cCommander2PlayerEntity)
+    @Query("SELECT * FROM pending_results WHERE playerId = :playerId ORDER BY queuedAt, matchId")
+    suspend fun pendingResults(playerId: String): List<PendingResult>
 
+    @Query("UPDATE pending_results SET error = :error WHERE playerId = :playerId AND matchId = :matchId")
+    suspend fun setResultError(playerId: String, matchId: String, error: String)
 
-
+    @Query("DELETE FROM pending_results WHERE playerId = :playerId AND matchId = :matchId")
+    suspend fun removeResult(playerId: String, matchId: String)
 }
