@@ -91,7 +91,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
                 horizontalArrangement = Arrangement.SpaceEvenly
             )
             {
-                CommanderImage(viewModel)
+                LastCommanderImage(viewModel)
                 ColorFrequencyPieChart(viewModel)
             }
             Spacer(modifier = Modifier.size(0.dp, 100.dp))
@@ -464,7 +464,7 @@ fun colorPicker(code: String): Color = when (code) {
 }
 
 @Composable
-fun CommanderImage(viewModel: ViewModel) {
+fun LastCommanderImage(viewModel: ViewModel) {
     val imageURL = viewModel.imageFromScryfall(viewModel.currentPlayerLatestCommander)
     val context = LocalContext.current
     if (imageURL.isBlank()) {
@@ -488,7 +488,4 @@ fun CommanderImage(viewModel: ViewModel) {
 // CREATE PAGER FOR COMMANDER IMAGE AND COLOR SPLIT
 // ENSURE EVERYTHING IS RECOMPOSING WHEN UPDATED
 // SELECTCOMMANDER BUG
-// LOSINGCARD BUG
-// OTHER UI ADJUSTMENTS
-// CARD UI FOR GAME DATA
-// MY COMMANDER SCREEN)
+// OTHER UI ADJUSTMENTS)

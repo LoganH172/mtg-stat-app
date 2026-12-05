@@ -80,12 +80,12 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     private var cardSearchJob: Job? = null
     private val _cardSearchReturn = MutableStateFlow<List<Card>>(emptyList())
     val cardSearchReturn: StateFlow<List<Card>> = _cardSearchReturn.asStateFlow()
-    var cardScryfallData by mutableStateOf(Card.getDefaultInstance())
     //Card searching parameters
     var cardSearchQuery by mutableStateOf("")
     var currentPlayerLatestCommander by mutableStateOf(Card.getDefaultInstance())
     var currentPlayerLastTimePlayed : String? by mutableStateOf(null)
     var currentPlayerCommanderList : List<Card> by mutableStateOf(emptyList())
+
 
 
     /*UI CONTROL*/
@@ -98,8 +98,6 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     var newUserRegister by mutableStateOf(true)
     var loginScreenState by mutableStateOf("Login")
     var winningPlayerID by mutableStateOf("")
-
-    var reload by mutableStateOf(0)
 
 
 
@@ -263,6 +261,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
                         ?.createdAtUnixSeconds
                         ?.timeFormatter() ?: "No matches found"
                     latestCommander(matches)
+                    getAllCommandersForCurrent(matches)
                 } catch (e: StatusException) {
                     Log.e("CommanderGRPC", "Retrieving match history failed: ${e.status}", e)
                 }
@@ -290,23 +289,6 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         }
     }
 
-    fun cardGet(scryfallID : String)
-    {
-        viewModelScope.launch {
-            try {
-                cardScryfallData = client.cardGet(scryfallID).cardOrNull
-                Log.d("CommanderGRPC", "Card found: ${cardScryfallData.name}")
-            }
-            catch (e: StatusException)
-            {
-                Log.e("CommanderGRPC", "Error retrieving card data: ${e.status}", e)
-            }
-        }
-    }
-
-
-
-
     //Passes client logout to viewModel for ease of use.
     fun logout(){
         client.logout()
@@ -333,6 +315,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             .map { participant ->
                 LosingCard.newBuilder()
                     .setScryfallId(participant.commander.scryfallId)
+                    .setPlayerId(participant.player.playerId)
                     .build()
             }
     }
@@ -397,41 +380,75 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     }
 
     //Set the current player's latest played commander, is also used in image gathering
-    fun latestCommander(matchHistory : List<Match>) : Card {
+    suspend fun latestCommander(matchHistory : List<Match>) : Card {
         matchHistory.firstOrNull()?.participantsList?.forEach { participant ->
             if (participant.player.playerId != currentPlayer.playerId)
                 return@forEach
-            else
-                viewModelScope.launch {
-                    try {
-                        cardGet(participant.commander.scryfallId)
-                        currentPlayerLatestCommander = cardScryfallData
-                    }
-                    catch (e: StatusException)
-                    {
-                        Log.e("CommanderGRPC", "Failed to get latest commander: ${e.status}", e)
+            else{
+                try {
+                    client.cardGet(participant.commander.scryfallId).cardOrNull.let { card ->
+                        currentPlayerLatestCommander = card
                     }
                 }
+                catch (e: StatusException)
+                {
+                    Log.e("CommanderGRPC", "Failed to get latest commander: ${e.status}", e)
+                }
 
+            }
         }
         return currentPlayerLatestCommander
     }
 
     //Returns list of all commanders player has played CLEAN
-    fun getAllCommandersForCurrent(matchHistory: List<Match>) : List<Card>{
-
-        currentPlayerCommanderList = emptyList()
-        matchHistory.forEach { match ->
-            match.participantsList.forEach { participant ->
-                if (participant.player.playerId == currentPlayer.playerId)
-                    currentPlayerCommanderList += participant.commander
-            }
-        }
+    suspend fun getAllCommandersForCurrent(matchHistory: List<Match>) : List<Card>{
+        val distinctCommanders = matchHistory
+            .asSequence()
+            .flatMap { it.participantsList }
+            .filter { it.player.playerId == currentPlayer.playerId }
+            .map { it.commander.scryfallId }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .toList()
+        val commanderList = distinctCommanders.mapNotNull { distinctCommander ->
+            client.cardGet(distinctCommander).cardOrNull}
+        commanderList.forEach {  }
+        currentPlayerCommanderList = commanderList
         return currentPlayerCommanderList
     }
 
     //Will set state variables to show each commander's win and loss ratio per profile
-    fun commanderWinLoss(card: Card, matchHistory: List<Match>){
+    fun commanderWinLoss(commander: Card) : CommanderStats{
+        var commanderWins = 0
+        var commanderLosses = 0
+
+        currentPlayerMatchHistory.forEach { match ->
+            //Skips unsubmitted matches
+            if (!match.hasResult())
+                return@forEach
+
+            //Since we are only looking from the perspective of the current player, we should skip all other players
+            val currentMatchParticipant = match.participantsList.find {
+                it.player.playerId == currentPlayer.playerId } ?: return@forEach
+
+
+            if (currentMatchParticipant.commander.scryfallId == commander.scryfallId)
+            {
+                if (currentMatchParticipant.player.playerId == match.result.winnerPlayerId)
+                    commanderWins++
+                else
+                    commanderLosses++
+            }
+        }
+        var commanderGamesPlayed = commanderWins + commanderLosses
+        var commanderWinrate = if (commanderGamesPlayed == 0 ) 0.0f else commanderWins.toFloat()/commanderGamesPlayed.toFloat() * 100
+
+        return CommanderStats(
+            wins = commanderWins,
+            losses = commanderLosses,
+            winrate = commanderWinrate,
+            gamesPlayed = commanderGamesPlayed
+        )
 
     }
     //Time formatting to display last played game from timestamp.
@@ -445,6 +462,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
 
         return timeAtTimeZone.format(formatter)
     }
+
 
     /*Proto definition saves image URLs, so this is a helper function to streamline calling with Coil
      and to ensure headers are in place. face defaults to front face, but can be overridden to show back
