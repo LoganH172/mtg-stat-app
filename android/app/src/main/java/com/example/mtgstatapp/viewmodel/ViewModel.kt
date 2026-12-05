@@ -127,9 +127,11 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     {
         viewModelScope.launch {
             try {
-                currentPlayer = client.loginExistingPlayer(username, password).player
-                //Caches player to demonstrate local cache in the works.
-                cache.cachePlayerWithToken(currentPlayer.toEntity())
+                val playerAndSession = client.loginExistingPlayer(username, password)
+                currentPlayer = playerAndSession.player
+                //Caches player and session
+                cache.cachePlayerInformation(currentPlayer.toEntity())
+                cache.cachePlayerSession(playerAndSession.toEntity())
                 Log.d("CommanderGRPC", "User logged in")
             }
             catch (e: StatusException){
@@ -140,9 +142,11 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     {
         viewModelScope.launch {
             try {
-                currentPlayer = client.registerNewPlayer(username, password).player
+                val playerAndSession = client.registerNewPlayer(username, password)
+                currentPlayer = playerAndSession.player
                 //Caches the current player to demonstrate local cache is in the works
-                cache.cachePlayerWithToken(currentPlayer.toEntity())
+                cache.cachePlayerInformation(currentPlayer.toEntity())
+                cache.cachePlayerSession(playerAndSession.toEntity())
                 Log.d("CommanderGRPC", "User registered")
             }
             catch (e: StatusException){
@@ -511,6 +515,10 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             CardFinish.CARD_FINISH_ETCHED -> return "Etched Foil"
             CardFinish.UNRECOGNIZED -> return "Card finish not found"
         }
+    }
+
+    suspend fun cleanCache(){
+        cache.purgeExpiredSessions()
     }
 
     override fun onCleared() {

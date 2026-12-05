@@ -59,6 +59,7 @@ import com.example.mtgstatapp.viewmodel.ViewModel
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import edu.csci4420.commander.proto.Match
 import edu.csci4420.commander.proto.card
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -364,6 +365,7 @@ fun SubmitMatchDialog(viewModel: ViewModel){
                 {
                     Button(onClick = {
                         viewModel.submitMatch(viewModel.serverMatch.matchId, viewModel.winningPlayerID)
+                        viewModel.serverMatch = Match.getDefaultInstance()
                         viewModel.onDismiss()
                     }){
                         Text("Submit Match")
@@ -457,11 +459,11 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
 }
 
 fun colorPicker(code: String): Color = when (code) {
-    "W" -> Color(0xFFF8E7B9)
-    "U" -> Color(0xFF2E539A)
-    "B" -> Color(0xFF2D105B)
-    "R" -> Color(0xFFB70D18)
-    "G" -> Color(0xFF00733E)
+    "W" -> Color(0xFFC3B270)
+    "U" -> Color(0xFF006DB3)
+    "B" -> Color(0xFF16002F)
+    "R" -> Color(0xFFAF2321)
+    "G" -> Color(0xFF4A8A3D)
     "C" -> Color(0xFF9E9E9E)
     else -> Color.LightGray
 }
@@ -516,8 +518,14 @@ fun LastCommanderImage(viewModel: ViewModel) {
     }
 }
 
+@Composable
+fun ImageAndChartCarousel(viewModel: ViewModel){
+
+}
 //TODO(
 // CREATE PAGER FOR COMMANDER IMAGE AND COLOR SPLIT
 // ENSURE EVERYTHING IS RECOMPOSING WHEN UPDATED
 // SELECTCOMMANDER BUG
-// OTHER UI ADJUSTMENTS)
+// OTHER UI ADJUSTMENTS - LAZYCOLUMNS ON COMMANDER AND GAMES
+// OFFLINE FUNCTIONALITY
+// PLAYGROUPS)

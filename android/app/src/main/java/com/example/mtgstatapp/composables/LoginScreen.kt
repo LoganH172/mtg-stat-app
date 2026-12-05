@@ -14,6 +14,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
@@ -30,7 +31,10 @@ import com.example.mtgstatapp.viewmodel.ViewModel
 /*Eventually will be parsed for the user's information. Currently just used to demonstrate gRPC connection.*/
 @Composable
 fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
-
+    //Purges stale session data from cache
+    LaunchedEffect(Unit) {
+        viewModel.cleanCache()
+    }
 
         Column(
             modifier = Modifier.fillMaxSize(),
