@@ -166,7 +166,8 @@ class ViewModel(application: Application): AndroidViewModel(application) {
                 Log.d("CommanderGRPC", if (isRegistering) "User registered" else "User logged in")
                 onAuthenticated()
                 try {
-                    cache.cachePlayerWithToken(reply.player.toEntity())
+                    cache.cachePlayerInformation(reply.player.toEntity())
+                    cache.cachePlayerSession(reply.toEntity())
                 } catch (e: SQLiteException) {
                     Log.w("CommanderGRPC", "Could not cache the player profile", e)
                 }
@@ -546,6 +547,10 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             CardFinish.CARD_FINISH_ETCHED -> return "Etched Foil"
             CardFinish.UNRECOGNIZED -> return "Card finish not found"
         }
+    }
+
+    suspend fun cleanCache(){
+        cache.purgeExpiredSessions()
     }
 
     override fun onCleared() {

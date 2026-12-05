@@ -117,3 +117,11 @@ data class cPlaygroupDataEntity(
     val role : String
 )
 
+@Entity(tableName = "sessions")
+data class cSessionEntity(
+    @PrimaryKey
+    val sessionPlayer : String,
+    val sessionToken : String,
+    val sessionExpiration: Long
+)
+
