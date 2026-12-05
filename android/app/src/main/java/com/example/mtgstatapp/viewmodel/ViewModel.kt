@@ -12,6 +12,8 @@ import com.example.mtgstatapp.client.ScryfallHeader
 import com.example.mtgstatapp.local.LocalCache
 import com.example.mtgstatapp.local.toEntity
 import edu.csci4420.commander.proto.Card
+import edu.csci4420.commander.proto.CardFinish
+import edu.csci4420.commander.proto.CardPrice
 import edu.csci4420.commander.proto.ColorIdentity
 import edu.csci4420.commander.proto.ColorIdentityRecord
 import edu.csci4420.commander.proto.LeaderboardEntry
@@ -24,6 +26,8 @@ import edu.csci4420.commander.proto.cardOrNull
 import edu.csci4420.commander.proto.mostPlayedColorIdentityOrNull
 import io.grpc.StatusException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +89,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     var currentPlayerLatestCommander by mutableStateOf(Card.getDefaultInstance())
     var currentPlayerLastTimePlayed : String? by mutableStateOf(null)
     var currentPlayerCommanderList : List<Card> by mutableStateOf(emptyList())
+    var commanderPriceList : List<CardPrice> by mutableStateOf(emptyList())
 
 
 
@@ -400,7 +405,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         return currentPlayerLatestCommander
     }
 
-    //Returns list of all commanders player has played CLEAN
+    //Returns list of all commanders player has played, alphabetized
     suspend fun getAllCommandersForCurrent(matchHistory: List<Match>) : List<Card>{
         val distinctCommanders = matchHistory
             .asSequence()
@@ -412,12 +417,11 @@ class ViewModel(application: Application): AndroidViewModel(application) {
             .toList()
         val commanderList = distinctCommanders.mapNotNull { distinctCommander ->
             client.cardGet(distinctCommander).cardOrNull}
-        commanderList.forEach {  }
-        currentPlayerCommanderList = commanderList
+        currentPlayerCommanderList = commanderList.sortedBy { it.name.lowercase() }
         return currentPlayerCommanderList
     }
 
-    //Will set state variables to show each commander's win and loss ratio per profile
+    //Returns data class object with associated commander stats per commander
     fun commanderWinLoss(commander: Card) : CommanderStats{
         var commanderWins = 0
         var commanderLosses = 0
@@ -451,6 +455,30 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         )
 
     }
+
+    //DIRECT CLIENT CALL MOVE ACCORDINGLY
+    fun commanderPricing(commander: Card) {
+        viewModelScope.launch {
+            commanderPriceList = emptyList()
+            try {
+                val prices = commander.availableFinishesList
+                    .filter { it != CardFinish.CARD_FINISH_UNSPECIFIED }
+                    .map { finish ->
+                        async {
+                            val reply = client.cardGet(commander.scryfallId, finish)
+                            if (reply.hasPrice()) reply.price else null
+                        }
+                    }
+                    .awaitAll()
+                    .filterNotNull()
+
+                commanderPriceList = prices
+            } catch (e: StatusException) {
+                Log.e("CommanderGRPC", "Failed to fetch commander pricing: ${e.status}", e)
+            }
+        }
+    }
+
     //Time formatting to display last played game from timestamp.
     @OptIn(ExperimentalTime::class)
     fun Long.timeFormatter(
@@ -473,6 +501,16 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         else
             return card.getImageUrls(face)
 
+    }
+
+    fun CardFinish.displayName() : String{
+        when(this){
+            CardFinish.CARD_FINISH_UNSPECIFIED -> return "Unspecified"
+            CardFinish.CARD_FINISH_NONFOIL -> return "Nonfoil"
+            CardFinish.CARD_FINISH_FOIL -> return "Foil"
+            CardFinish.CARD_FINISH_ETCHED -> return "Etched Foil"
+            CardFinish.UNRECOGNIZED -> return "Card finish not found"
+        }
     }
 
     override fun onCleared() {

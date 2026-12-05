@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
@@ -60,6 +61,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import edu.csci4420.commander.proto.card
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
 /*Intention is to have the home screen act as the player data screen.This way specific game data can be another screen
@@ -68,7 +70,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
     //Intialize current player's stats and match history (used for time and ensures other screens can just update)
-    LaunchedEffect(viewModel.currentPlayer.playerId, viewModel.currentPlayerMatchHistory)
+    LaunchedEffect(viewModel.currentPlayer.playerId, viewModel.currentPlayerMatchHistory, viewModel.currentPlayerLatestCommander)
     {
         if (viewModel.currentPlayer.playerId.isNotEmpty())
         {
@@ -87,7 +89,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
         Column(modifier = Modifier.fillMaxSize()) {
             Spacer(modifier = Modifier.size(0.dp, 50.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().height(250.dp),
+                modifier = Modifier.fillMaxWidth().height(400.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             )
             {
@@ -401,6 +403,7 @@ fun CommanderSelectDropdown(viewModel: ViewModel){
         onExpandedChange = {expandDropdown = it}){
         OutlinedTextField(
             value = searchCommander,
+            label = {Text("Search for commander")},
             onValueChange = {searchCommander = it},
             modifier = Modifier
                 .menuAnchor(PrimaryEditable, enabled = true)
@@ -465,22 +468,51 @@ fun colorPicker(code: String): Color = when (code) {
 
 @Composable
 fun LastCommanderImage(viewModel: ViewModel) {
-    val imageURL = viewModel.imageFromScryfall(viewModel.currentPlayerLatestCommander)
+    val commander = viewModel.currentPlayerLatestCommander
+    LaunchedEffect(commander.scryfallId) {
+        if (commander.scryfallId.isNotEmpty()) {
+            viewModel.commanderPricing(commander)
+        }
+    }
+    var face by remember(commander.scryfallId) { mutableStateOf(0) }
+    var imageURL = viewModel.imageFromScryfall(commander, face)
     val context = LocalContext.current
     if (imageURL.isBlank()) {
         Text("No commander data")
-    } else {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(imageURL)
-                .build(),
-            imageLoader = viewModel.imageLoader,
-            contentDescription = viewModel.currentPlayerLatestCommander.name,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .aspectRatio(488f / 680f)
-                .clip(RoundedCornerShape(12.dp))
-        )
+
+    }
+    else
+    { //Show front face
+        Column() {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(imageURL)
+                    .build(),
+                imageLoader = viewModel.imageLoader,
+                contentDescription = viewModel.currentPlayerLatestCommander.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .weight(1f)
+                    .aspectRatio(488f / 680f)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+
+            //If dual-faced commander, allow for transforming
+            if (commander.imageUrlsCount > 1){
+                Button(
+                    onClick = {face = (face + 1) % commander.imageUrlsCount},
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally))
+                { Text("Transform") }
+            }
+
+            Row() {
+                viewModel.commanderPriceList.forEach { price->
+                    Text("${with(viewModel){price.finish.displayName()}}: " + "$${price.amount} ")
+                }
+            }
+        }
     }
 }
 

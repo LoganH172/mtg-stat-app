@@ -5,6 +5,7 @@ import com.google.common.primitives.Shorts
 import edu.csci4420.commander.proto.AuthReply
 import edu.csci4420.commander.proto.AuthServiceGrpcKt
 import edu.csci4420.commander.proto.Card
+import edu.csci4420.commander.proto.CardFinish
 import edu.csci4420.commander.proto.CardServiceGrpcKt
 import edu.csci4420.commander.proto.CreateMatchRequest
 import edu.csci4420.commander.proto.GetCardReply
@@ -238,9 +239,10 @@ class ClientService(
          return response
      }
     //GET cards from Scryfall
-    suspend fun cardGet(scryfallID : String) : GetCardReply{
+    suspend fun cardGet(scryfallID : String, finish: CardFinish? =  null) : GetCardReply{
         val request = GetCardRequest.newBuilder()
             .setScryfallId(scryfallID)
+            .apply { if (finish != null) setFinish(finish)}
             .build()
         val response = cardStub
             .withAuth()
