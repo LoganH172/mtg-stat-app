@@ -57,6 +57,6 @@ fun Content(modifier: Modifier = Modifier, selectedIndex : Int, viewModel: ViewM
     when(selectedIndex){
         0->HomeScreen(viewModel, modifier)
         1->MyCommanderScreen(viewModel)
-        2->GameScreen()
+        2->GameScreen(viewModel)
     }
 }
