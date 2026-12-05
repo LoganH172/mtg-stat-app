@@ -1,5 +1,7 @@
 package com.example.mtgstatapp.composables
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +30,7 @@ import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,7 +84,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
     //Future goal -> Break all complex elements into own composable function and let main call handle layout
     Box(
         modifier = Modifier
-            .background(Color(0xFFFFFFFF))
+            .background(MaterialTheme.colorScheme.background)
             .fillMaxSize()
             .then(modifier)
     )
@@ -212,14 +215,14 @@ fun MatchDialogWindowController(viewModel: ViewModel){
 
 @Composable
 fun CreateMatchDialog(viewModel: ViewModel){
-    //Eventually add copy/share permissions
+    val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val roomCode = viewModel.serverMatch.roomCode
     Dialog(onDismissRequest = {viewModel.onDismiss()}){
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.6f),
-            shape = RoundedCornerShape(8.dp),
-            color = Color.White)
+            shape = RoundedCornerShape(8.dp))
         {
             Column(modifier = Modifier.fillMaxSize()){
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -228,40 +231,41 @@ fun CreateMatchDialog(viewModel: ViewModel){
                             contentDescription = "Close Dialog")
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 36.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically)
-                {
-                    SelectionContainer {
-                        Box()
-                        {
+                if (!viewModel.isUpdatingMatch && viewModel.matchError == null && roomCode.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SelectionContainer {
                             Text(
-                                text = "${viewModel.serverMatch.roomCode}",
+                                text = roomCode,
                                 modifier = Modifier
-                                    .align(Alignment.TopCenter)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0x3C939393))
                                     .padding(12.dp),
                                 fontWeight = FontWeight.W900
                             )
                         }
-                    }
 
-                    IconButton(onClick = {}) {
-                        Icon(painterResource(R.drawable.rounded_content_copy_24),
-                            contentDescription = "Copy Room Code")
+                        IconButton(onClick = {
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Room code", roomCode))
+                        }) {
+                            Icon(painterResource(R.drawable.rounded_content_copy_24),
+                                contentDescription = "Copy Room Code")
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.padding(16.dp))
 
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
-                    viewModel.matchError?.let { Text(it) }
-                        ?: Text(text = "Share this code with everyone who played in this match.",
-                            fontWeight = FontWeight.W300)
+                    val error = viewModel.matchError
+                    when {
+                        error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+                        viewModel.isUpdatingMatch -> Text("Creating room…")
+                        roomCode.isNotBlank() -> Text("Have the other players enter this code under Join Match.")
+                    }
                 }
             }
         }
@@ -276,8 +280,7 @@ fun JoinMatchDialog(viewModel: ViewModel){
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.6f),
-            shape = RoundedCornerShape(8.dp),
-            color = Color.White)
+            shape = RoundedCornerShape(8.dp))
         {
             Column(modifier = Modifier.fillMaxSize()){
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -333,8 +336,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.75f),
-            shape = RoundedCornerShape(8.dp),
-            color = Color.White
+            shape = RoundedCornerShape(8.dp)
         ) {
             Column(
                 modifier = Modifier

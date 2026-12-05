@@ -1,6 +1,7 @@
 package com.example.mtgstatapp.viewmodel
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,8 +113,12 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     var matchError by mutableStateOf<String?>(null)
         private set
     var passwordVisible by mutableStateOf(false)
-    var newUserRegister by mutableStateOf(true)
-    var loginScreenState by mutableStateOf("Login")
+    var isRegistering by mutableStateOf(false)
+        private set
+    var isAuthenticating by mutableStateOf(false)
+        private set
+    var authError by mutableStateOf<String?>(null)
+        private set
     var winningPlayerID by mutableStateOf("")
 
 
@@ -133,32 +138,45 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         }
     }
 
-    /*playerRegister and playerLogin both call the authentication stub, which sets the username and password of the user
-    * This stub is also responsible for managing the authentication tokens that are passed with other calls. */
-    fun playerLogin(username : String, password: String)
-    {
-        viewModelScope.launch {
-            try {
-                setActivePlayer(client.loginExistingPlayer(username, password).player)
-                //Caches player to demonstrate local cache in the works.
-                cache.cachePlayerWithToken(currentPlayer.toEntity())
-                Log.d("CommanderGRPC", "User logged in")
-            }
-            catch (e: StatusException){
-                Log.e("CommanderGRPC", "Login failed: ${e.status}", e)}
-        }
+    fun switchAuthMode() {
+        isRegistering = !isRegistering
+        authError = null
     }
-    fun playerRegister(username : String, password: String)
-    {
+
+    fun authenticate(onAuthenticated: () -> Unit) {
+        if (isAuthenticating || username.isBlank() || password.isBlank()) return
+        isAuthenticating = true
+        authError = null
+
         viewModelScope.launch {
             try {
-                setActivePlayer(client.registerNewPlayer(username, password).player)
-                //Caches the current player to demonstrate local cache is in the works
-                cache.cachePlayerWithToken(currentPlayer.toEntity())
-                Log.d("CommanderGRPC", "User registered")
+                val reply = if (isRegistering) {
+                    client.registerNewPlayer(username, password)
+                } else {
+                    client.loginExistingPlayer(username, password)
+                }
+                if (reply.sessionToken.isBlank() || reply.player.playerId.isBlank()) {
+                    authError = "The server did not start a session. Try signing in again."
+                    return@launch
+                }
+
+                setActivePlayer(reply.player)
+                username = ""
+                password = ""
+                Log.d("CommanderGRPC", if (isRegistering) "User registered" else "User logged in")
+                onAuthenticated()
+                try {
+                    cache.cachePlayerWithToken(reply.player.toEntity())
+                } catch (e: SQLiteException) {
+                    Log.w("CommanderGRPC", "Could not cache the player profile", e)
+                }
+            } catch (e: StatusException) {
+                val message = if (isRegistering) "Registration failed" else "Login failed"
+                authError = e.status.description ?: "$message. Please try again."
+                Log.e("CommanderGRPC", "$message: ${e.status}", e)
+            } finally {
+                isAuthenticating = false
             }
-            catch (e: StatusException){
-                Log.e("CommanderGRPC", "Registration failed: ${e.status}", e)}
         }
     }
 
