@@ -17,9 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import com.example.mtgstatapp.NavBarScreens
+import com.example.mtgstatapp.composables.navigation.NavBarScreens
 import com.example.mtgstatapp.viewmodel.ViewModel
 
 /*Simple UI that swaps between screens for views.*/
@@ -57,7 +56,7 @@ fun MainContentScreen(viewModel: ViewModel, navHostController: NavHostController
 fun Content(modifier: Modifier = Modifier, selectedIndex : Int, viewModel: ViewModel){
     when(selectedIndex){
         0->HomeScreen(viewModel, modifier)
-        1->MyCommanderScreen()
-        2->GameScreen()
+        1->MyCommanderScreen(viewModel)
+        2->GameScreen(viewModel, modifier)
     }
 }

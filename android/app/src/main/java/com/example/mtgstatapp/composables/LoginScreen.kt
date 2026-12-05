@@ -23,7 +23,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.example.mtgstatapp.NavigationRoutes
+import com.example.mtgstatapp.composables.navigation.NavigationRoutes
 import com.example.mtgstatapp.R
 import com.example.mtgstatapp.viewmodel.ViewModel
 

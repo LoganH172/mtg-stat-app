@@ -42,6 +42,6 @@ Install `android/app/build/outputs/apk/debug/app-debug.apk` on both devices. The
 1. Sign in with a different account on each device. On the host, choose **Create New Match** and share the room code. On the guest, choose **Join Match** and enter it.
 2. Open **Match Room** on each device and select a commander for that player. Give the host the full roster with **Refresh room**.
 3. On the host, select the winner and choose **Submit match**. On the guest, choose **Refresh room** to see the saved winner.
-4. Return to Home on both devices. The saved result updates each player's wins, games played, and most recent match.
+4. Open **History** on both devices and expand the completed match. Confirm its players, commanders, and winner. Return to Home to see the updated stats.
 
 The app caches player profiles in Room. The Java backend supports match history, leaderboard pages, and Scryfall pricing through the [shared gRPC contracts](proto/README.md).

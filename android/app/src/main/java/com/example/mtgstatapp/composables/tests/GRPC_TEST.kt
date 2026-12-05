@@ -23,7 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.example.mtgstatapp.NavigationRoutes
+import com.example.mtgstatapp.composables.navigation.NavigationRoutes
 import com.example.mtgstatapp.viewmodel.ViewModel
 import edu.csci4420.commander.proto.Match
 
@@ -96,14 +96,14 @@ fun TEST_SCREEN(viewModel: ViewModel, navHostController: NavHostController){
                 {
                     //Joins newly created match.
                     TextField(
-                        value = viewModel.roomCode,
-                        onValueChange = {viewModel.roomCode = it},
+                        value = viewModel.roomCodeTextField,
+                        onValueChange = {viewModel.roomCodeTextField = it},
                         label = {Text("Enter room code")})
-                    Button(onClick = {viewModel.joinMatch(viewModel.roomCode.trim())}){Text("Join Match")}
+                    Button(onClick = {viewModel.joinMatch(viewModel.roomCodeTextField.trim())}){Text("Join Match")}
                 }
 
                 //Shows number of participants
-                Text("Players in ${viewModel.roomCode}: ${viewModel.serverMatch.participantsList.count()}")
+                Text("Players in ${viewModel.roomCodeTextField}: ${viewModel.serverMatch.participantsList.count()}")
 
                 //Select commander per player using dropdown
                 var isDropdown by remember{mutableStateOf(false)}
@@ -160,11 +160,10 @@ fun TEST_SCREEN(viewModel: ViewModel, navHostController: NavHostController){
                         viewModel.winningPlayerID)
                     //Clean data on submission to prevent duplicates
                     viewModel.serverMatch = Match.getDefaultInstance()
-                    viewModel.roomCode = ""
+                    viewModel.roomCodeTextField = ""
                 }){Text("Submit Match")}
             }
             //Match History Information
-            viewModel.matchHistory(0, "")
             Text("Total number of matches: ${viewModel.currentPlayerMatchHistory.size}")
             viewModel.currentPlayerMatchHistory.forEach { match ->
                 Text("Match Data: \n${match.matchId} \n${match.roomCode} \n${match.participantsList} \n${match.result} ")
@@ -186,7 +185,7 @@ fun TEST_SCREEN(viewModel: ViewModel, navHostController: NavHostController){
                     viewModel.logout()
                     navHostController.popBackStack(route = NavigationRoutes.LOGIN.name, inclusive = false)
                     //Cleanup viewModel so that users don't have persisting data from old users
-                    viewModel.roomCode = ""
+                    viewModel.roomCodeTextField = ""
                     viewModel.serverMatch = Match.getDefaultInstance()
                 }) {
                     Text("Logout")

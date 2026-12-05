@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,15 +46,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.mtgstatapp.R
 import com.example.mtgstatapp.viewmodel.ViewModel
 import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import edu.csci4420.commander.proto.card
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
 /*Intention is to have the home screen act as the player data screen.This way specific game data can be another screen
@@ -62,7 +70,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
     //Intialize current player's stats and match history (used for time and ensures other screens can just update)
-    LaunchedEffect(viewModel.currentPlayer)
+    LaunchedEffect(viewModel.currentPlayer.playerId)
     {
         if (viewModel.currentPlayer.playerId.isNotEmpty())
         {
@@ -81,11 +89,11 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier){
         Column(modifier = Modifier.fillMaxSize()) {
             Spacer(modifier = Modifier.size(0.dp, 50.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().height(250.dp),
+                modifier = Modifier.fillMaxWidth().height(400.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             )
             {
-                CommanderImage(viewModel)
+                LastCommanderImage(viewModel)
                 ColorFrequencyPieChart(viewModel)
             }
             Spacer(modifier = Modifier.size(0.dp, 100.dp))
@@ -231,7 +239,7 @@ fun CreateMatchDialog(viewModel: ViewModel){
                         Box()
                         {
                             Text(
-                                text = "ROOM CODE ${viewModel.serverMatch.roomCode}",
+                                text = "${viewModel.serverMatch.roomCode}",
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .clip(RoundedCornerShape(8.dp))
@@ -286,18 +294,17 @@ fun JoinMatchDialog(viewModel: ViewModel){
                     verticalAlignment = Alignment.CenterVertically)
                 {
                     OutlinedTextField(
-                        value = viewModel.roomCode,
-                        onValueChange = {viewModel.roomCode = it},
+                        value = viewModel.roomCodeTextField,
+                        onValueChange = {viewModel.roomCodeTextField = it},
                         label = {Text("Enter your room code")}
                     )
                 }
                 Spacer(modifier = Modifier.padding(16.dp))
-
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
                     Button(
-                        onClick = { viewModel.joinMatch(viewModel.roomCode) },
-                        enabled = viewModel.roomCode.isNotBlank() && !viewModel.isUpdatingMatch
+                        onClick = { viewModel.joinMatch(viewModel.roomCodeTextField) },
+                        enabled = viewModel.roomCodeTextField.isNotBlank() && !viewModel.isUpdatingMatch
                     ) {
                         Text("Join Match")
                     }
@@ -472,7 +479,7 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
                     sweepAngle = sweepAngle,
                     useCenter = false,
                     size = Size(size.width, size.height),
-                    style = Stroke(width = 20.0f, cap = StrokeCap.Butt)
+                    style = Stroke(width = 60.0f, cap = StrokeCap.Butt)
                 )
                 startAngle += sweepAngle
             }
@@ -483,8 +490,8 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
 
 fun colorPicker(code: String): Color = when (code) {
     "W" -> Color(0xFFF8E7B9)
-    "U" -> Color(0xFF0F7AD5)
-    "B" -> Color(0xFF242496)
+    "U" -> Color(0xFF2E539A)
+    "B" -> Color(0xFF2D105B)
     "R" -> Color(0xFFB70D18)
     "G" -> Color(0xFF00733E)
     "C" -> Color(0xFF9E9E9E)
@@ -492,7 +499,57 @@ fun colorPicker(code: String): Color = when (code) {
 }
 
 @Composable
-fun CommanderImage(viewModel: ViewModel){
+fun LastCommanderImage(viewModel: ViewModel) {
+    val commander = viewModel.currentPlayerLatestCommander
+    LaunchedEffect(commander.scryfallId, commander.availableFinishesList) {
+        if (commander.scryfallId.isNotEmpty()) {
+            viewModel.commanderPricing(commander)
+        }
+    }
+    var face by remember(commander.scryfallId) { mutableStateOf(0) }
+    var imageURL = viewModel.imageFromScryfall(commander, face)
+    val context = LocalContext.current
+    if (imageURL.isBlank()) {
+        Text("No commander data")
 
-    //Use Coil, (add dependencies and setup header for calls)
+    }
+    else
+    { //Show front face
+        Column() {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(imageURL)
+                    .build(),
+                imageLoader = viewModel.imageLoader,
+                contentDescription = viewModel.currentPlayerLatestCommander.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .weight(1f)
+                    .aspectRatio(488f / 680f)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+
+            //If dual-faced commander, allow for transforming
+            if (commander.imageUrlsCount > 1){
+                Button(
+                    onClick = {face = (face + 1) % commander.imageUrlsCount},
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally))
+                { Text("Transform") }
+            }
+
+            Row() {
+                viewModel.commanderPriceList.forEach { price->
+                    Text("${with(viewModel){price.finish.displayName()}}: ${price.currencyCode} ${price.amount} ")
+                }
+            }
+        }
+    }
 }
+
+//TODO(
+// CREATE PAGER FOR COMMANDER IMAGE AND COLOR SPLIT
+// ENSURE EVERYTHING IS RECOMPOSING WHEN UPDATED
+// SELECTCOMMANDER BUG
+// OTHER UI ADJUSTMENTS)
