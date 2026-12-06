@@ -44,25 +44,31 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
     val loading = viewModel.isLoadingMatchHistory
     val error = viewModel.matchHistoryError
 
+    //Launched effect to refresh match history
     LaunchedEffect(playerId) {
         viewModel.refreshMatchHistory()
     }
 
     Column(modifier = modifier.fillMaxSize().background(Color(0xFF1C4DA4))) {
+        //Heading block
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            //Title
             Text("Match History", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            //Refresh button
             OutlinedButton(
                 onClick = viewModel::refreshMatchHistory,
                 enabled = playerId.isNotEmpty() && !loading && !viewModel.offlineProfile
             ) { Text("Refresh", color = Color.White) }
         }
+        //Offline state indicator
         if (viewModel.offlineProfile) {
             Text("Offline · saved matches", modifier = Modifier.padding(horizontal = 16.dp), color = Color.White)
         }
+        //Loading block that will show messaged in case of errors or no matches found
         if (matches.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
@@ -73,6 +79,7 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
                 }
             }
         } else {
+            //If matches are not empty load and then display a lazyColumn with the GameCards
             if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (error != null) Text(error, modifier = Modifier.padding(16.dp), color = Color.White)
             LazyColumn(
@@ -83,6 +90,7 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
                 items(matches, key = { it.matchId }) { match ->
                     GameCard(match, playerId, viewModel.formatMatchTime(match), viewModel::findCardName)
                 }
+                //Load more match history
                 if (viewModel.hasMoreMatchHistory && !viewModel.offlineProfile) {
                     item {
                         OutlinedButton(
@@ -115,6 +123,7 @@ private fun GameCard(match: Match, playerId: String, playedAt: String, lookupCar
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                //Display for each match if player won or loss
                 Column(modifier = Modifier.weight(1f)) {
                     Text(if (winnerId == playerId) "Win" else "Loss", style = MaterialTheme.typography.titleMedium)
                     Text(playedAt, style = MaterialTheme.typography.bodySmall)
@@ -132,6 +141,7 @@ private fun GameCard(match: Match, playerId: String, playedAt: String, lookupCar
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        //Game information per participant basis
                         Column(modifier = Modifier.weight(1f)) {
                             Text(participant.player.username, style = MaterialTheme.typography.bodyLarge)
                             Text(participant.commander.name.ifBlank { "Commander unavailable" })
@@ -152,6 +162,8 @@ private fun GameCard(match: Match, playerId: String, playedAt: String, lookupCar
     }
 }
 
+
+//Result Cards to display option fields like most valuable or losing card
 @Composable
 private fun ResultCardLabel(label: String, printingId: String, lookupCard: suspend (String) -> String?) {
     var name by remember(printingId) { mutableStateOf<String?>(null) }

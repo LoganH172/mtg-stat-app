@@ -24,6 +24,7 @@ import java.text.NumberFormat
 
 @Composable
 fun LeaderboardScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
+    //Launched effect to refresh the leaderboard stat
     LaunchedEffect(viewModel.currentPlayer.playerId) { viewModel.refreshLeaderboard() }
 
     Column(modifier.fillMaxSize()) {
@@ -38,6 +39,7 @@ fun LeaderboardScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
                 enabled = !viewModel.isLoadingLeaderboard && !viewModel.offlineProfile
             ) { Text("Refresh") }
         }
+        //Loading
         if (viewModel.isLoadingLeaderboard) LinearProgressIndicator(Modifier.fillMaxWidth())
         val message = when {
             viewModel.offlineProfile -> "Offline · last saved standings"
@@ -48,6 +50,7 @@ fun LeaderboardScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
         message?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
 
         val percent = NumberFormat.getPercentInstance()
+        //LazyColumn that shows Cards depending on who has the highest rank calculated from wins and winrate
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),

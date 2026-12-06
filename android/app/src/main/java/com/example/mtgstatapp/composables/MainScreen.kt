@@ -23,7 +23,8 @@ import com.example.mtgstatapp.composables.navigation.NavBarScreens
 import com.example.mtgstatapp.composables.navigation.NavigationRoutes
 import com.example.mtgstatapp.viewmodel.ViewModel
 
-/*Simple UI that swaps between screens for views.*/
+/*Simple UI that swaps between screens for diffferent statistical view (Home -> Player specific, Commanders ->
+Player's Commanders stats, History -> Game History, Leaderboard -> Global leaderboard for wins and winrate.*/
 @Composable
 fun MainContentScreen(viewModel: ViewModel, navHostController: NavHostController)
 {

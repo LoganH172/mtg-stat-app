@@ -47,8 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.DividerDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,9 +70,7 @@ import edu.csci4420.commander.proto.CardFinish
 import edu.csci4420.commander.proto.ColorIdentity
 import edu.csci4420.commander.proto.ManaColor
 import edu.csci4420.commander.proto.WinLossRecord
-import okhttp3.internal.format
 import java.text.NumberFormat
-import java.util.Locale
 
 @Composable
 fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) {
@@ -86,6 +82,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),) {
 
+            //Top row with PlayerProfile name and a signout/signin button
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,21 +94,26 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
                 }
             }
 
+            //Offline mode and error getting stats Text
             if (viewModel.offlineProfile) Text(modifier = Modifier.align(Alignment.CenterHorizontally),
                 text = "Offline · showing data saved on this device")
 
             viewModel.profileStatsError?.let { Text(it) }
 
+            //General Player Stat Composable
             WinLossChart(stats)
 
+            //Last played Text
             Text(modifier = Modifier.align(Alignment.CenterHorizontally),
                 text = viewModel.currentPlayerLastTimePlayed?.let {
                 if (viewModel.currentPlayerMatchHistory.isEmpty()) it else "Last played · $it"
                 } ?: "Loading match history…",
                 style = MaterialTheme.typography.titleSmall)
 
+            //Pager that acts as a carousel to hold all other dashboard information
             DashboardCarousel(viewModel)
 
+            //Offline mode sync Composables
             if (viewModel.pendingResults.isNotEmpty()) {
                 Text("Saved results", style = MaterialTheme.typography.titleMedium)
                 viewModel.syncMessage?.let { Text(it) }
@@ -133,6 +135,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
                 }
             }
         }
+        //Floating button drawer and its controller
         MatchFloatingDrawer(viewModel, modifier = Modifier.align(Alignment.BottomEnd))
         MatchDialogWindowController(viewModel)
     }
@@ -142,7 +145,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
 
 
 //Formats ColorIdentity into MTG color combination terms based on colors in list
-private fun ColorIdentity.displayName(): String =
+ fun ColorIdentity.displayName(): String =
     when (colorsList) {
         // 0 Colors
         emptyList<Any>() -> "Colorless"
@@ -197,7 +200,8 @@ private fun ColorIdentity.displayName(): String =
         else -> "Unknown"
     }
 
-private fun ManaColor.swatchColor(): Color = when (this) {
+//Converts ManaColor proto enum to a specific color for display
+ fun ManaColor.swatchColor(): Color = when (this) {
     ManaColor.MANA_COLOR_WHITE -> Color(0xFFD9C98D)
     ManaColor.MANA_COLOR_BLUE -> Color(0xFF006DB3)
     ManaColor.MANA_COLOR_BLACK -> Color(0xFF16002F)
@@ -205,28 +209,41 @@ private fun ManaColor.swatchColor(): Color = when (this) {
     ManaColor.MANA_COLOR_GREEN -> Color(0xFF4A8A3D)
     else -> Color(0xFF9E9E9E)
 }
+
+
+/*Displays split colorIdentityRecord as normalized data to build a donut chart.  */
 @Composable
 fun ColorFrequencyPieChart(viewModel: ViewModel){
 
+    //Only shows played colors
     val playedColor = viewModel.currentPlayerColorSplit.filter { it.gamesPlayed > 0 }
-    val totalPlayedColor = playedColor.sumOf{it.gamesPlayed}.toFloat()
+    //Get number of times specific color has been played
+    val totalColorsAcrossGames = playedColor.sumOf{it.gamesPlayed}.toFloat()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        if (totalPlayedColor <= 0)
+        //Protects against empty colors (new players)
+        if (totalColorsAcrossGames <= 0)
         {
             Text("No color data found")
         }
         else {
+            //The chart
             Text("Colors Played by Frequency", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.padding(12.dp))
             Canvas(modifier = Modifier.size(240.dp)) {
-                var startAngle = -90f
+                //Start at 90 which is linked to vertical
+                var startAngle = 90f
 
+                /*SweepAngle is how far to draw arc, and is normalized to be within 360 degrees, and to prevent
+                * errors or overlaps when the times played and games played are 100% (e.g. if you play a White deck then a
+                * White-Red deck it should show a chart with 2/3 being white and 1/3 being red since the totalColorsAcrossGames is 3
+                * and whites games played is 2, red is 1*/
                 playedColor.forEach { stat ->
-                    val sweepAngle = (stat.gamesPlayed / totalPlayedColor) * 360f
+                    val sweepAngle = (stat.gamesPlayed / totalColorsAcrossGames) * 360f
                     drawArc(
+                        //Matches swatch colors
                         color = when (stat.colorCode) {
                             "W" -> Color(0xFFD9C98D)
                             "U" -> Color(0xFF006DB3)
@@ -237,18 +254,22 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
                         },
                         startAngle = startAngle,
                         sweepAngle = sweepAngle,
+                        //Hides center to give donut look
                         useCenter = false,
                         size = Size(size.width, size.height),
                         style = Stroke(width = 80.0f, cap = StrokeCap.Butt)
                     )
+                    //Next arc should start where last ended
                     startAngle += sweepAngle
                 }
             }
+            //Display a row of data based on the WUBRG order to show how frequently a isolated color is played
             playedColor.forEach { color->
                 Row(modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        //Color box
                         Box(modifier = Modifier
                             .size(16.dp)
                             .background(
@@ -263,13 +284,16 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
                         )
                         Text(color.colorName)
                     }
-                    Text("%.0f%%".format(color.colorSplit))
+                    //Formatting
+                    Text(text = "%.0f%%".format(color.colorSplit))
                 }
             }
         }
     }
 
 }
+
+/*Draws pie chart with wins and losses shown in theme colors and show text with information on opposite side*/
 @Composable
 private fun WinLossChart(stats: WinLossRecord) {
     val winColor = MaterialTheme.colorScheme.primary
@@ -355,7 +379,7 @@ fun MatchFloatingDrawer(viewModel: ViewModel, modifier: Modifier){
         }
     }
 
-
+/*Controller to open different dialog depending on button pressed*/
 @Composable
 fun MatchDialogWindowController(viewModel: ViewModel){
     if (viewModel.showDialog)
@@ -368,7 +392,7 @@ fun MatchDialogWindowController(viewModel: ViewModel){
     }
 }
 
-
+//Dialog Composable that shows room code and is copyable to send to other players
 @Composable
 fun CreateMatchDialog(viewModel: ViewModel){
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
@@ -414,6 +438,7 @@ fun CreateMatchDialog(viewModel: ViewModel){
                 }
                 Spacer(modifier = Modifier.padding(16.dp))
 
+                //Displays error and additional text whenever room code is populated
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp))
                 {
                     val error = viewModel.matchError
@@ -428,9 +453,11 @@ fun CreateMatchDialog(viewModel: ViewModel){
     }
 }
 
+
+/*Join match dialog that allows for players to enter a room code into a text field that is then parsed
+* and a match is joined upon clicking the button*/
 @Composable
 fun JoinMatchDialog(viewModel: ViewModel){
-    //Add text saying match joined, already in match, match unable to be joined, etc.
     Dialog(onDismissRequest = {viewModel.onDismiss()}){
         Surface(
             modifier = Modifier
@@ -473,6 +500,9 @@ fun JoinMatchDialog(viewModel: ViewModel){
         }
     }
 }
+
+/*Match room dialog holds some of the most information, as it should reliably showcase most data involving the match
+* players, their selected commanders and the results of the match if completed. */
 @Composable
 fun MatchRoomDialog(viewModel: ViewModel) {
     val match = viewModel.serverMatch
@@ -488,6 +518,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
     var targetPlayer by remember(match.matchId, winnerId) { mutableStateOf<String?>(null) }
     var selectedCards by remember(match.matchId, winnerId) { mutableStateOf<Map<String, Card>>(emptyMap()) }
 
+    //Launched effect that gets the match anytime a matchID changes
     LaunchedEffect(match.matchId) { viewModel.getMatch(match.matchId) }
 
     Dialog(onDismissRequest = viewModel::onDismiss) {
@@ -516,6 +547,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
                         Text("Choose your commander")
                     }
                 }
+                //For each participant show their information
                 players.forEach { participant ->
                     val participantId = participant.player.playerId
                     Row(
@@ -528,6 +560,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
                             Text(participant.commander.name.ifBlank { "Commander pending" })
                             if (isComplete && match.result.winnerPlayerId == participantId) Text("Winner")
                         }
+                        //Checkbox for winning
                         if (isHost && !isComplete && pending == null) {
                             Checkbox(
                                 checked = winnerId == participantId,
@@ -540,6 +573,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
                         }
                     }
                 }
+                //Optional fields
                 if (isHost && !isComplete && pending == null && winnerId.isNotBlank() && !viewModel.offlineProfile) {
                     Text("Optional result cards", style = MaterialTheme.typography.titleSmall)
                     players.forEach { participant ->
@@ -557,6 +591,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
                             enabled = !viewModel.isUpdatingMatch
                         ) { Text("Refresh room") }
                     }
+                    //Only host can submit
                     if (isHost && pending == null) {
                         Button(
                             onClick = {
@@ -569,6 +604,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
             }
         }
     }
+    //Allow for each player to select their commander
     if (chooseCommander) {
         CardPicker(
             viewModel, "Choose your commander", commandersOnly = true,
@@ -579,6 +615,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
             }
         )
     }
+    //Allow for selection of optional card fields
     targetPlayer?.let { id ->
         val title = if (id == winnerId) "Most Valuable Card" else "Losing Card"
         CardPicker(
@@ -598,6 +635,9 @@ fun MatchRoomDialog(viewModel: ViewModel) {
     }
 }
 
+
+/*Composable to display commander image and associated text information. Pulls from online using Coil3 and Scryfall ID,
+* also display pricing information and finishes.  */
 @Composable
 fun LastCommanderImage(viewModel: ViewModel) {
     val commander = viewModel.currentPlayerLatestCommander
@@ -610,6 +650,7 @@ fun LastCommanderImage(viewModel: ViewModel) {
     val imageUrl = viewModel.imageFromScryfall(commander, face)
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        //Autoscalling text for long names
         BasicText("Last commander · ${commander.name}",
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
@@ -618,7 +659,9 @@ fun LastCommanderImage(viewModel: ViewModel) {
                 minFontSize = 10.sp,
                 maxFontSize = 24.sp,
             ))
+        //Only display if the image is found
         if (imageUrl.isNotBlank()) {
+            //Coil3 Image Composable
             AsyncImage(
                 model = ImageRequest.Builder(context).data(imageUrl).build(),
                 imageLoader = viewModel.imageLoader,
@@ -629,10 +672,12 @@ fun LastCommanderImage(viewModel: ViewModel) {
                     .aspectRatio(488f/680f)
                     .clip(RoundedCornerShape(8.dp))
             )
+            //Some cards are flippable and should allow for showing their alternate side
             if (commander.imageUrlsCount > 1) {
                 OutlinedButton(onClick = { face = (face + 1) % commander.imageUrlsCount }) { Text("Show other face") }
             }
         }
+        //Pricing block
         Text("Scryfall daily reference prices", style = MaterialTheme.typography.titleSmall)
         val finishes = commander.availableFinishesList.filter {
             it != CardFinish.CARD_FINISH_UNSPECIFIED && it != CardFinish.UNRECOGNIZED
@@ -649,6 +694,8 @@ fun LastCommanderImage(viewModel: ViewModel) {
         }
     }
 }
+
+/*ColorIdentityRecord display*/
 @Composable
 fun ColorIdentityRecordDisplay(viewModel: ViewModel){
     if (viewModel.currentPlayerColorIdentityRecord.isNotEmpty()) {
@@ -661,6 +708,7 @@ fun ColorIdentityRecordDisplay(viewModel: ViewModel){
                 text = "Record by color identity",
                 style = MaterialTheme.typography.titleMedium
             )
+            //Most played color identity display
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -670,6 +718,7 @@ fun ColorIdentityRecordDisplay(viewModel: ViewModel){
                     text = "Most played color identity · ",
                     style = MaterialTheme.typography.titleSmall
                 )
+                //For each color (or none) show the associated box filled to the themed color
                 val colors = viewModel.currentPlayerMostPlayerColorIdentity?.colorsList
                 if (colors?.isEmpty() == true) {
                     Box(
@@ -688,6 +737,7 @@ fun ColorIdentityRecordDisplay(viewModel: ViewModel){
                         )
                     }
                 }
+                //Display name of color identity (White-Blue = Azorious, etc)
                 viewModel.currentPlayerMostPlayerColorIdentity?.let {
                     Text(
                         text = it.displayName(),
@@ -697,7 +747,7 @@ fun ColorIdentityRecordDisplay(viewModel: ViewModel){
 
 
             }
-
+            //For each unique color identity display a colored box for each color, its name and its W/L
             viewModel.currentPlayerColorIdentityRecord.forEach { entry ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -735,14 +785,17 @@ fun ColorIdentityRecordDisplay(viewModel: ViewModel){
     }
 }
 
+/*Builds a pager to act as a carousel for the main stats composables*/
 @Composable
 fun DashboardCarousel(viewModel: ViewModel){
+    //Generate a list of composables to act as our pages
     val pages = buildList<@Composable () -> Unit> {
         add {LastCommanderImage(viewModel)}
         add {ColorFrequencyPieChart(viewModel)}
         add {ColorIdentityRecordDisplay(viewModel)}
     }
 
+    //Pager state is the number of pages
     val pagerState = rememberPagerState(pageCount = {pages.size})
 
     Column(modifier = Modifier.fillMaxWidth(),
@@ -753,7 +806,8 @@ fun DashboardCarousel(viewModel: ViewModel){
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
             pageSpacing = 16.dp,
-        ) { pageIndex ->
+        ) { //At each index show the associated composavble
+            pageIndex ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -770,6 +824,7 @@ fun DashboardCarousel(viewModel: ViewModel){
             }
             
         }
+        //Show dots to act as stylized page indicator
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically)

@@ -38,6 +38,7 @@ import com.example.mtgstatapp.viewmodel.ViewModel
 import edu.csci4420.commander.proto.Card
 import java.text.NumberFormat
 
+/*LazyColumn holds Cards that can scroll when there are over the limit without*/
 @Composable
 fun MyCommanderScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
     val commanders = viewModel.currentPlayerCommanderList
@@ -49,15 +50,18 @@ fun MyCommanderScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
         item {
             Text("My Commanders", color = Color.White, style = MaterialTheme.typography.titleLarge)
         }
+        //Loading message
         if (commanders.isEmpty()) {
             item {
                 val message = if (viewModel.isLoadingMatchHistory) "Loading commanders…" else "No commanders from saved matches"
                 Text(message, color = Color.White)
             }
         }
+        //Pull Cards for each commander
         items(commanders, key = { it.scryfallId }) { commander ->
             CommanderCard(viewModel, commander)
         }
+        //Button to load more history
         if (viewModel.hasMoreMatchHistory && !viewModel.offlineProfile) {
             item {
                 OutlinedButton(
@@ -69,6 +73,7 @@ fun MyCommanderScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+/*Card that will expand to show that specific commander's wins, losses, games played and winrate */
 @Composable
 private fun CommanderCard(viewModel: ViewModel, commander: Card) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -76,6 +81,7 @@ private fun CommanderCard(viewModel: ViewModel, commander: Card) {
 
     Card(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            //Row to make image and name of card appear in line arranged with one another
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -83,6 +89,7 @@ private fun CommanderCard(viewModel: ViewModel, commander: Card) {
             ) {
                 val imageUrl = viewModel.imageFromScryfall(commander)
                 if (imageUrl.isNotBlank()) {
+                    //Image Composable
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current).data(imageUrl).build(),
                         imageLoader = viewModel.imageLoader,
@@ -90,13 +97,16 @@ private fun CommanderCard(viewModel: ViewModel, commander: Card) {
                         modifier = Modifier.width(70.dp).aspectRatio(244f / 340f)
                     )
                 }
+                //Commander Name
                 Text(commander.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                //Dropdown arrow
                 Icon(
                     modifier = Modifier.rotate(rotation),
                     painter = painterResource(R.drawable.rounded_arrow_drop_down_24),
                     contentDescription = if (expanded) "Hide commander stats" else "Show commander stats"
                 )
             }
+            //Expanded text fields
             if (expanded) {
                 val stats = viewModel.commanderWinLoss(commander)
                 val winRate = NumberFormat.getPercentInstance().format(stats.winrate.toDouble() / 100)

@@ -35,6 +35,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally)
     {
+        //Username field
         OutlinedTextField(
             enabled = !viewModel.isAuthenticating,
             shape = RoundedCornerShape(12.dp),
@@ -46,6 +47,8 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
 
         Spacer(modifier = Modifier.padding(8.dp))
 
+
+        //Password field with transformations to hide and obscure password
         OutlinedTextField(
             enabled = !viewModel.isAuthenticating,
             shape = RoundedCornerShape(12.dp),
@@ -60,6 +63,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
                 keyboardType = KeyboardType.Password
             ),
             trailingIcon = {
+                //Visibiltiy toggle
                 IconButton(onClick = {
                     viewModel.passwordVisible = !viewModel.passwordVisible
                 }) {
@@ -81,6 +85,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
 
         Spacer(modifier = Modifier.padding(20.dp))
 
+        //If there is an error display it
         viewModel.authError?.let { error ->
             Text(
                 text = error,
@@ -89,6 +94,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
             )
         }
 
+        //Lock button until it is authenticated and fields are not blank
         Button(
             enabled = !viewModel.isAuthenticating &&
                 viewModel.username.isNotBlank() && viewModel.password.isNotBlank(),
@@ -100,6 +106,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
                 }
             }
         ) {
+            //Flip text depending on state
             Text(
                 when {
                     viewModel.isAuthenticating -> "Please wait…"
@@ -109,6 +116,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
             )
         }
 
+        //Button to allow for registering or flipping back to login
         TextButton(
             enabled = !viewModel.isAuthenticating,
             onClick = viewModel::switchAuthMode
@@ -118,6 +126,7 @@ fun LoginScreen(viewModel: ViewModel, navHostController: NavHostController) {
                 else "New user? Register"
             )
         }
+        //If there is a saved profile you can boot into offline mode
         if (viewModel.hasSavedProfile) {
             TextButton(
                 enabled = !viewModel.isAuthenticating,

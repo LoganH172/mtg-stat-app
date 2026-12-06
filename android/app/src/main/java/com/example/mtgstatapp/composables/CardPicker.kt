@@ -26,6 +26,8 @@ import io.grpc.StatusException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 
+/*Dialog to pick commander before match submission. Shows for each player in the room to ensure players and
+* commanders are linked*/
 @Composable
 fun CardPicker(
     viewModel: ViewModel,
