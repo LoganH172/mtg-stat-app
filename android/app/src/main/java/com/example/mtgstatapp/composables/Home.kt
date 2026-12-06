@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -108,9 +110,7 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
                 } ?: "Loading match history…",
                 style = MaterialTheme.typography.titleSmall)
 
-            LastCommanderImage(viewModel)
-            ColorIdentityRecordDisplay(viewModel)
-            ColorFrequencyPieChart(viewModel)
+            DashboardCarousel(viewModel)
 
             if (viewModel.pendingResults.isNotEmpty()) {
                 Text("Saved results", style = MaterialTheme.typography.titleMedium)
@@ -221,7 +221,7 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
         else {
             Text("Colors Played by Frequency", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.padding(12.dp))
-            Canvas(modifier = Modifier.size(360.dp)) {
+            Canvas(modifier = Modifier.size(240.dp)) {
                 var startAngle = -90f
 
                 playedColor.forEach { stat ->
@@ -239,7 +239,7 @@ fun ColorFrequencyPieChart(viewModel: ViewModel){
                         sweepAngle = sweepAngle,
                         useCenter = false,
                         size = Size(size.width, size.height),
-                        style = Stroke(width = 120.0f, cap = StrokeCap.Butt)
+                        style = Stroke(width = 80.0f, cap = StrokeCap.Butt)
                     )
                     startAngle += sweepAngle
                 }
@@ -730,6 +730,59 @@ fun ColorIdentityRecordDisplay(viewModel: ViewModel){
                     }
                     Text(" ${entry.record.wins} W · ${entry.record.losses} L")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun DashboardCarousel(viewModel: ViewModel){
+    val pages = buildList<@Composable () -> Unit> {
+        add {LastCommanderImage(viewModel)}
+        add {ColorFrequencyPieChart(viewModel)}
+        add {ColorIdentityRecordDisplay(viewModel)}
+    }
+
+    val pagerState = rememberPagerState(pageCount = {pages.size})
+
+    Column(modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            pageSpacing = 16.dp,
+        ) { pageIndex ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    pages[pageIndex]()
+                }
+            }
+            
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically)
+        {
+            repeat(pages.size) { index ->
+                val isSelected = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .size(if (isSelected) 8.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+                )
             }
         }
     }
