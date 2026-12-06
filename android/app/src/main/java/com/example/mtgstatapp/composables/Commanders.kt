@@ -101,7 +101,14 @@ private fun CommanderCard(viewModel: ViewModel, commander: Card) {
                 val stats = viewModel.commanderWinLoss(commander)
                 val winRate = NumberFormat.getPercentInstance().format(stats.winrate.toDouble() / 100)
                 Text("${stats.wins} wins · ${stats.losses} losses")
-                Text("${stats.gamesPlayed} played · $winRate win rate")
+                if (stats.gamesPlayed == 1){
+                    Text("${stats.gamesPlayed} time played · $winRate win rate")
+                }
+                else
+                {
+                    Text("${stats.gamesPlayed} times played · $winRate win rate")
+                }
+
                 if (viewModel.hasMoreMatchHistory) Text("Based on downloaded matches")
             }
         }

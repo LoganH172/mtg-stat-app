@@ -54,7 +54,7 @@ fun GameScreen(viewModel: ViewModel, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Match history", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("Match History", color = Color.White, style = MaterialTheme.typography.titleLarge)
             OutlinedButton(
                 onClick = viewModel::refreshMatchHistory,
                 enabled = playerId.isNotEmpty() && !loading && !viewModel.offlineProfile

@@ -28,6 +28,7 @@ import edu.csci4420.commander.proto.ColorIdentityRecord
 import edu.csci4420.commander.proto.GetProfileStatsReply
 import edu.csci4420.commander.proto.LeaderboardEntry
 import edu.csci4420.commander.proto.ListLeaderboardReply
+import edu.csci4420.commander.proto.ManaColor
 import edu.csci4420.commander.proto.Match
 import edu.csci4420.commander.proto.PlayerProfile
 import edu.csci4420.commander.proto.SubmitMatchResultRequest
@@ -136,7 +137,7 @@ class ViewModel(application: Application): AndroidViewModel(application) {
         private set
     var isLoadingCommanderPrices by mutableStateOf(false)
         private set
-
+    var currentPlayerColorSplit by mutableStateOf<List<ColorStats>>(emptyList())
 
 
     /*UI CONTROL*/
@@ -285,8 +286,15 @@ class ViewModel(application: Application): AndroidViewModel(application) {
 
     private fun applyProfileStats(stats: GetProfileStatsReply) {
         currentPlayerWLRecord = stats.overall
-        currentPlayerColorIdentityRecord = stats.recordsByColorIdentityList
+        currentPlayerColorIdentityRecord = stats.recordsByColorIdentityList.sortedBy{ entry->
+            /*Fold accumulates the count into a single number. Foreach color it will shift and add the associated
+            * integer value representative of the enum. For example if the count is 2, and the colors are WU it will first be
+            * 0 * 10 + 1 = 1, then 1 * 10 + 2 = 12. This gives a  unique number for each color identity.*/
+            entry.colorIdentity.colorsList.fold(0) { acc, color -> acc * 10 + color.number }
+
+        }
         currentPlayerMostPlayerColorIdentity = stats.mostPlayedColorIdentityOrNull
+        playerColorSplit(currentPlayerColorIdentityRecord, currentPlayerWLRecord.gamesPlayed)
     }
 
     fun refreshLeaderboard() = loadLeaderboard("")
@@ -587,6 +595,63 @@ class ViewModel(application: Application): AndroidViewModel(application) {
     }
 
     /*HELPER FUNCTIONS*/
+    fun playerColorSplit(colorIdentityRecord: List<ColorIdentityRecord>, totalGames : Long)
+    {
+        //Look-up map that intializes colors to 0 games, will update with loops
+        val gamesByColor = mutableMapOf(
+            "W" to 0L, "U" to 0L, "B" to 0L, "R" to 0L, "G" to 0L, "C" to 0L
+        )
+
+        //Mapping loop
+        colorIdentityRecord.forEach { colorIDRecord->
+            val games = colorIDRecord.record.gamesPlayed
+            val colors = colorIDRecord.colorIdentity.colorsList
+
+            //Since colorless leaves list empty, map to C
+            if (colors.isEmpty()) {
+                gamesByColor["C"] = (gamesByColor["C"] ?: 0L) + games
+            }
+            //Otherwise map each ManaColor to the associated key, for each color present in the color identity
+            else {
+                colors.forEach { manaColor ->
+                    val key = when (manaColor) {
+                        ManaColor.MANA_COLOR_WHITE -> "W"
+                        ManaColor.MANA_COLOR_BLUE -> "U"
+                        ManaColor.MANA_COLOR_BLACK -> "B"
+                        ManaColor.MANA_COLOR_RED -> "R"
+                        ManaColor.MANA_COLOR_GREEN -> "G"
+                        else -> null
+                    }
+                    //As long as the key is found, map to associated key and increase the game amounts
+                    if (key != null) {
+                        gamesByColor[key] = (gamesByColor[key] ?: 0L) + games
+                    }
+                }
+            }
+        }
+        //Visual display order and mapping key to full normalized color name
+        val displayOrder = listOf(
+            "W" to "White",
+            "U" to "Blue",
+            "B" to "Black",
+            "R" to "Red",
+            "G" to "Green",
+            "C" to "Colorless"
+        )
+
+        //Map each code, name  pair to a ColorStats object and use math to get the split of how
+        // often that color appears across games and identities
+        currentPlayerColorSplit = displayOrder.map { (code, name) ->
+            val totalGamesForColor = gamesByColor[code] ?: 0L
+            val colorPercentage = if (totalGames > 0L) (totalGamesForColor.toFloat() / totalGames.toFloat()) * 100f else 0f
+            ColorStats(
+                colorCode = code,
+                colorName = name,
+                gamesPlayed = totalGamesForColor,
+                colorSplit = colorPercentage
+            )
+        }
+    }
     //Runs on dismissing dialogs, to reset any variables used.
     fun onDismiss(){
         showDialog = false

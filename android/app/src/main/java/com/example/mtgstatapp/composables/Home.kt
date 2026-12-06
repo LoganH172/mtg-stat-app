@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -37,18 +39,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.mtgstatapp.R
 import com.example.mtgstatapp.viewmodel.ViewModel
 import androidx.compose.ui.window.Dialog
@@ -59,6 +70,7 @@ import edu.csci4420.commander.proto.CardFinish
 import edu.csci4420.commander.proto.ColorIdentity
 import edu.csci4420.commander.proto.ManaColor
 import edu.csci4420.commander.proto.WinLossRecord
+import okhttp3.internal.format
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -70,8 +82,8 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+            verticalArrangement = Arrangement.spacedBy(4.dp),) {
+
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -82,32 +94,24 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
                     Text(if (viewModel.offlineProfile) "Sign in" else "Sign out")
                 }
             }
-            if (viewModel.offlineProfile) Text("Offline · showing data saved on this device")
+
+            if (viewModel.offlineProfile) Text(modifier = Modifier.align(Alignment.CenterHorizontally),
+                text = "Offline · showing data saved on this device")
+
             viewModel.profileStatsError?.let { Text(it) }
+
             WinLossChart(stats)
-            Text(viewModel.currentPlayerLastTimePlayed?.let {
-                if (viewModel.currentPlayerMatchHistory.isEmpty()) it else "Last played $it"
-            } ?: "Loading match history…")
+
+            Text(modifier = Modifier.align(Alignment.CenterHorizontally),
+                text = viewModel.currentPlayerLastTimePlayed?.let {
+                if (viewModel.currentPlayerMatchHistory.isEmpty()) it else "Last played · $it"
+                } ?: "Loading match history…",
+                style = MaterialTheme.typography.titleSmall)
+
             LastCommanderImage(viewModel)
-            viewModel.currentPlayerMostPlayerColorIdentity?.let {
-                Text("Most played color identity · ${it.displayName()}")
-            }
-            if (viewModel.currentPlayerColorIdentityRecord.isNotEmpty()) {
-                Text("Record by color identity", style = MaterialTheme.typography.titleMedium)
-                viewModel.currentPlayerColorIdentityRecord.forEach { entry ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val colors = entry.colorIdentity.colorsList
-                        if (colors.isEmpty()) {
-                            Box(Modifier.size(10.dp).background(Color(0xFF9E9E9E), CircleShape))
-                        } else {
-                            colors.forEach { color ->
-                                Box(Modifier.size(10.dp).background(color.swatchColor(), CircleShape))
-                            }
-                        }
-                        Text("${entry.colorIdentity.displayName()} · ${entry.record.wins} W · ${entry.record.losses} L")
-                    }
-                }
-            }
+            ColorIdentityRecordDisplay(viewModel)
+            ColorFrequencyPieChart(viewModel)
+
             if (viewModel.pendingResults.isNotEmpty()) {
                 Text("Saved results", style = MaterialTheme.typography.titleMedium)
                 viewModel.syncMessage?.let { Text(it) }
@@ -134,20 +138,138 @@ fun HomeScreen(viewModel: ViewModel, modifier: Modifier, onSignOut: () -> Unit) 
     }
 }
 
+
+
+
+//Formats ColorIdentity into MTG color combination terms based on colors in list
 private fun ColorIdentity.displayName(): String =
-    colorsList.joinToString(" / ") {
-        it.name.removePrefix("MANA_COLOR_").lowercase(Locale.ROOT).replaceFirstChar(Char::uppercaseChar)
-    }.ifEmpty { "Colorless" }
+    when (colorsList) {
+        // 0 Colors
+        emptyList<Any>() -> "Colorless"
+
+        // Mono-Color
+        listOf(ManaColor.MANA_COLOR_WHITE) -> "Mono-White"
+        listOf(ManaColor.MANA_COLOR_BLUE) -> "Mono-Blue"
+        listOf(ManaColor.MANA_COLOR_BLACK) -> "Mono-Black"
+        listOf(ManaColor.MANA_COLOR_RED) -> "Mono-Red"
+        listOf(ManaColor.MANA_COLOR_GREEN) -> "Mono-Green"
+
+        //2-Color Combinations
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE) -> "Azorius"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLACK) -> "Orzhov"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_RED) -> "Boros"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_GREEN) -> "Selesnya"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK) -> "Dimir"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_RED) -> "Izzet"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_GREEN) -> "Simic"
+        listOf(ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED) -> "Rakdos"
+        listOf(ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_GREEN) -> "Golgari"
+        listOf(ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Gruul"
+
+        //3-Color Combinations
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK) -> "Esper"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_RED) -> "Jeskai"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_GREEN) -> "Bant"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED) -> "Mardu"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_GREEN) -> "Abzan"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Naya"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED) -> "Grixis"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_GREEN) -> "Sultai"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Temur"
+        listOf(ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Jund"
+
+        // 4 Color Combinations
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED) -> "Yore-Tiller"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_GREEN) -> "Witch-Maw"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Ink-Treader"
+        listOf(ManaColor.MANA_COLOR_WHITE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Dune-Brood"
+        listOf(ManaColor.MANA_COLOR_BLUE, ManaColor.MANA_COLOR_BLACK, ManaColor.MANA_COLOR_RED, ManaColor.MANA_COLOR_GREEN) -> "Glint-Eye"
+
+        //All colors
+        listOf(
+            ManaColor.MANA_COLOR_WHITE,
+            ManaColor.MANA_COLOR_BLUE,
+            ManaColor.MANA_COLOR_BLACK,
+            ManaColor.MANA_COLOR_RED,
+            ManaColor.MANA_COLOR_GREEN
+        ) -> "WUBRG"
+
+        else -> "Unknown"
+    }
 
 private fun ManaColor.swatchColor(): Color = when (this) {
-    ManaColor.MANA_COLOR_WHITE -> Color(0xFFC3B270)
+    ManaColor.MANA_COLOR_WHITE -> Color(0xFFD9C98D)
     ManaColor.MANA_COLOR_BLUE -> Color(0xFF006DB3)
     ManaColor.MANA_COLOR_BLACK -> Color(0xFF16002F)
     ManaColor.MANA_COLOR_RED -> Color(0xFFAF2321)
     ManaColor.MANA_COLOR_GREEN -> Color(0xFF4A8A3D)
     else -> Color(0xFF9E9E9E)
 }
+@Composable
+fun ColorFrequencyPieChart(viewModel: ViewModel){
 
+    val playedColor = viewModel.currentPlayerColorSplit.filter { it.gamesPlayed > 0 }
+    val totalPlayedColor = playedColor.sumOf{it.gamesPlayed}.toFloat()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        if (totalPlayedColor <= 0)
+        {
+            Text("No color data found")
+        }
+        else {
+            Text("Colors Played by Frequency", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.padding(12.dp))
+            Canvas(modifier = Modifier.size(360.dp)) {
+                var startAngle = -90f
+
+                playedColor.forEach { stat ->
+                    val sweepAngle = (stat.gamesPlayed / totalPlayedColor) * 360f
+                    drawArc(
+                        color = when (stat.colorCode) {
+                            "W" -> Color(0xFFD9C98D)
+                            "U" -> Color(0xFF006DB3)
+                            "B" -> Color(0xFF16002F)
+                            "R" -> Color(0xFFAF2321)
+                            "G" -> Color(0xFF4A8A3D)
+                            else -> Color(0xFF9E9E9E)
+                        },
+                        startAngle = startAngle,
+                        sweepAngle = sweepAngle,
+                        useCenter = false,
+                        size = Size(size.width, size.height),
+                        style = Stroke(width = 120.0f, cap = StrokeCap.Butt)
+                    )
+                    startAngle += sweepAngle
+                }
+            }
+            playedColor.forEach { color->
+                Row(modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(modifier = Modifier
+                            .size(16.dp)
+                            .background(
+                                color = when (color.colorCode) {
+                                    "W" -> Color(0xFFD9C98D)
+                                    "U" -> Color(0xFF006DB3)
+                                    "B" -> Color(0xFF16002F)
+                                    "R" -> Color(0xFFAF2321)
+                                    "G" -> Color(0xFF4A8A3D)
+                                    else -> Color(0xFF9E9E9E) },
+                                shape = RoundedCornerShape(4.dp))
+                        )
+                        Text(color.colorName)
+                    }
+                    Text("%.0f%%".format(color.colorSplit))
+                }
+            }
+        }
+    }
+
+}
 @Composable
 private fun WinLossChart(stats: WinLossRecord) {
     val winColor = MaterialTheme.colorScheme.primary
@@ -163,11 +285,16 @@ private fun WinLossChart(stats: WinLossRecord) {
                 drawArc(lossColor, -90f + wins, 360f - wins, useCenter = true)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.End) {
             Text("${stats.wins} wins", color = winColor)
             Text("${stats.losses} losses", color = lossColor)
             val winRate = NumberFormat.getPercentInstance().format(stats.winPercentage / 100)
-            Text("${stats.gamesPlayed} games · $winRate win rate")
+            Text("${stats.gamesPlayed} games")
+            Text("${winRate} win rate")
         }
     }
 }
@@ -472,7 +599,7 @@ fun MatchRoomDialog(viewModel: ViewModel) {
 }
 
 @Composable
-private fun LastCommanderImage(viewModel: ViewModel) {
+fun LastCommanderImage(viewModel: ViewModel) {
     val commander = viewModel.currentPlayerLatestCommander
     if (commander.scryfallId.isBlank()) return
 
@@ -482,15 +609,24 @@ private fun LastCommanderImage(viewModel: ViewModel) {
     var face by remember(commander.scryfallId) { mutableStateOf(0) }
     val imageUrl = viewModel.imageFromScryfall(commander, face)
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Last commander · ${commander.name}", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BasicText("Last commander · ${commander.name}",
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Visible,
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 10.sp,
+                maxFontSize = 24.sp,
+            ))
         if (imageUrl.isNotBlank()) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(imageUrl).build(),
                 imageLoader = viewModel.imageLoader,
                 contentDescription = commander.name,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = 128.dp, height = 176.dp)
+                modifier = Modifier
+                    .width(200.dp)
+                    .aspectRatio(488f/680f)
                     .clip(RoundedCornerShape(8.dp))
             )
             if (commander.imageUrlsCount > 1) {
@@ -509,6 +645,91 @@ private fun LastCommanderImage(viewModel: ViewModel) {
                 val name = with(viewModel) { finish.displayName() }
                 Text(if (price == null) "$name · Price unavailable" else
                     "$name · ${price.currencyCode} ${price.amount} · Retrieved ${viewModel.formatPriceTime(price.retrievedAtUnixSeconds)}")
+            }
+        }
+    }
+}
+@Composable
+fun ColorIdentityRecordDisplay(viewModel: ViewModel){
+    if (viewModel.currentPlayerColorIdentityRecord.isNotEmpty()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Record by color identity",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+            ) {
+                Text(
+                    text = "Most played color identity · ",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                val colors = viewModel.currentPlayerMostPlayerColorIdentity?.colorsList
+                if (colors?.isEmpty() == true) {
+                    Box(
+                        Modifier.size(16.dp).background(
+                            Color(0xFF9E9E9E),
+                            RoundedCornerShape(4.dp)
+                        )
+                    )
+                } else {
+                    colors?.forEach { color ->
+                        Box(
+                            Modifier.size(16.dp).background(
+                                color.swatchColor(),
+                                RoundedCornerShape(4.dp)
+                            )
+                        )
+                    }
+                }
+                viewModel.currentPlayerMostPlayerColorIdentity?.let {
+                    Text(
+                        text = it.displayName(),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+
+
+            }
+
+            viewModel.currentPlayerColorIdentityRecord.forEach { entry ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val colors = entry.colorIdentity.colorsList
+                        if (colors.isEmpty()) {
+                            Box(
+                                Modifier.size(16.dp).background(
+                                    Color(0xFF9E9E9E),
+                                    RoundedCornerShape(4.dp)
+                                )
+                            )
+                        } else {
+                            colors.forEach { color ->
+                                Box(
+                                    Modifier.size(16.dp).background(
+                                        color.swatchColor(),
+                                        RoundedCornerShape(4.dp)
+                                    )
+                                )
+                            }
+                        }
+                        Text(entry.colorIdentity.displayName())
+                    }
+                    Text(" ${entry.record.wins} W · ${entry.record.losses} L")
+                }
             }
         }
     }
